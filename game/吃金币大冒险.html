@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport"/>
+<title>吃金币挑战</title>
+<script src="https://image.uc.cn/s/uae/g/3n/mos-production/0915/3.4.17.js"></script>
+<style>
+        /* Custom Styles for Game Elements */
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #202020;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            touch-action: none; /* Prevent browser zooming/scrolling on mobile */
+        }
+
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: linear-gradient(to bottom, #87CEEB, #E0F7FA);
+        }
+
+        canvas {
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            background-color: transparent;
+        }
+
+        /* UI Overlay Layers */
+        .ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none; /* Let clicks pass through to canvas/buttons by default */
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+        }
+
+        .interactive {
+            pointer-events: auto;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        /* Touch Controls for Mobile */
+        #mobile-controls {
+            position: absolute;
+            bottom: 20px;
+            left: 0;
+            width: 100%;
+            height: 120px;
+            pointer-events: none;
+            display: none; /* Shown via JS detection */
+            z-index: 20;
+            padding: 0 20px;
+            box-sizing: border-box;
+        }
+
+        .control-btn {
+            pointer-events: auto;
+            background: rgba(255, 255, 255, 0.3);
+            border: 2px solid rgba(255, 255, 255, 0.6);
+            border-radius: 50%;
+            width: 60px;
+            height: 60px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 24px;
+            color: white;
+            user-select: none;
+            backdrop-filter: blur(4px);
+        }
+
+        .control-btn:active {
+            background: rgba(255, 255, 255, 0.6);
+        }
+
+        .d-pad {
+            position: absolute;
+            bottom: 10px;
+            left: 20px;
+            display: flex;
+            gap: 15px;
+        }
+
+        .action-pad {
+            position: absolute;
+            bottom: 10px;
+            right: 20px;
+        }
+
+        /* HUD Styling */
+        #hud {
+            position: absolute;
+            top: 10px;
+            left: 0;
+            width: 100%;
+            padding: 0 20px;
+            box-sizing: border-box;
+            display: flex;
+            justify-content: space-between;
+            pointer-events: none;
+            z-index: 5;
+            font-weight: bold;
+            color: #333;
+            text-shadow: 1px 1px 0 #fff;
+        }
+
+        .hud-item {
+            background: rgba(255, 255, 255, 0.8);
+            padding: 5px 15px;
+            border-radius: 20px;
+            border: 2px solid #333;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* Menu Card Styling */
+        .menu-card {
+            background: white;
+            padding: 2rem;
+            border-radius: 1rem;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+            text-align: center;
+            max-width: 90%;
+            width: 400px;
+            border: 4px solid #333;
+        }
+
+        .btn-primary {
+            background-color: #ef4444; /* Red-500 */
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            font-weight: bold;
+            border: 2px solid #991b1b;
+            transition: transform 0.1s;
+            cursor: pointer;
+            margin-top: 10px;
+            width: 100%;
+        }
+
+        .btn-primary:active {
+            transform: scale(0.95);
+        }
+
+        .btn-secondary {
+            background-color: #3b82f6; /* Blue-500 */
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            font-weight: bold;
+            border: 2px solid #1e40af;
+            transition: transform 0.1s;
+            cursor: pointer;
+            margin-top: 10px;
+            width: 100%;
+        }
+        
+        .btn-secondary:active {
+            transform: scale(0.95);
+        }
+
+        .pause-btn {
+            position: absolute;
+            top: 10px;
+            right: 10px; /* Adjusted to not overlap HUD too much */
+            z-index: 20;
+            background: rgba(0,0,0,0.5);
+            color: white;
+            border: none;
+            padding: 8px 12px;
+            border-radius: 5px;
+            cursor: pointer;
+            pointer-events: auto;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+<div id="game-container">
+<!-- Heads Up Display -->
+<div class="hidden" id="hud">
+<div class="hud-item"><i class="fas fa-heart text-red-500"></i> <span id="lives-display">3</span></div>
+<div class="hud-item"><i class="fas fa-coins text-yellow-500"></i> <span id="coins-display">0</span></div>
+<div class="hud-item"><i class="fas fa-flag text-green-500"></i> 关卡: <span id="level-display">1</span>/100</div>
+<div class="hud-item"><i class="fas fa-stopwatch text-blue-500"></i> <span id="time-display">0.00</span>s</div>
+</div>
+<!-- Pause Button -->
+<button class="pause-btn hidden" id="pause-trigger">暂停 / 菜单</button>
+<!-- Canvas -->
+<canvas id="gameCanvas"></canvas>
+<!-- Mobile Controls -->
+<div id="mobile-controls">
+<div class="d-pad">
+<div class="control-btn" id="btn-left">←</div>
+<div class="control-btn" id="btn-right">→</div>
+</div>
+<div class="action-pad">
+<div class="control-btn" id="btn-jump">↑</div>
+</div>
+</div>
+<!-- Main Menu -->
+<div class="ui-layer interactive" id="main-menu">
+<div class="menu-card">
+<h1 class="text-4xl font-extrabold mb-4 text-red-600">吃金币大冒险</h1>
+<p class="text-gray-600 mb-6">跨越100个关卡，收集所有金币！</p>
+<div class="text-left text-sm bg-gray-100 p-4 rounded mb-6">
+<p class="mb-2"><strong>操作说明：</strong></p>
+<p>💻 电脑：方向键或 WASD 移动/跳跃</p>
+<p>📱 手机：使用屏幕虚拟按键</p>
+<p>🎯 目标：到达绿色旗帜终点</p>
+</div>
+<button class="btn-primary" onclick="game.startNewGame()">开始游戏</button>
+</div>
+</div>
+<!-- Level Menu / Pause Menu -->
+<div class="ui-layer interactive hidden" id="pause-menu">
+<div class="menu-card">
+<h2 class="text-2xl font-bold mb-4">游戏暂停</h2>
+<p class="mb-4">当前关卡: <span id="pause-level-num">1</span></p>
+<button class="btn-primary" onclick="game.resumeGame()">返回游戏</button>
+<button class="btn-secondary" onclick="game.returnToMainMenu()">返回主菜单</button>
+</div>
+</div>
+<!-- Game Over Screen -->
+<div class="ui-layer interactive hidden" id="game-over-screen">
+<div class="menu-card">
+<h2 class="text-3xl font-bold mb-4 text-red-600">游戏结束</h2>
+<p class="mb-2">生命值耗尽！</p>
+<p class="mb-6">累计金币: <span class="font-bold text-yellow-600" id="final-coins">0</span></p>
+<button class="btn-primary" onclick="game.startNewGame()">重新挑战</button>
+<button class="btn-secondary" onclick="game.returnToMainMenu()">返回主菜单</button>
+</div>
+</div>
+<!-- Level Complete Screen -->
+<div class="ui-layer interactive hidden" id="level-complete-screen">
+<div class="menu-card">
+<h2 class="text-3xl font-bold mb-4 text-green-600">关卡完成!</h2>
+<p class="mb-2">耗时: <span class="font-bold" id="level-time">0.00</span>s</p>
+<p class="mb-6">下一关难度将提升...</p>
+<button class="btn-primary" onclick="game.nextLevel()">进入下一关</button>
+</div>
+</div>
+<!-- Victory Screen (All 100 levels) -->
+<div class="ui-layer interactive hidden" id="victory-screen">
+<div class="menu-card">
+<h2 class="text-4xl font-extrabold mb-4 text-yellow-500">🏆 恭喜通关! 🏆</h2>
+<p class="mb-4">你完成了所有100个关卡！</p>
+<p class="mb-6 text-xl">总金币数: <span class="font-bold text-yellow-600" id="victory-coins">0</span></p>
+<button class="btn-primary" onclick="game.returnToMainMenu()">返回主菜单</button>
+</div>
+</div>
+</div>
+<script>
+/**
+ * Game Logic
+ * Implements a platformer engine with procedural level generation.
+ */
+
+// Utility: Seeded Random Number Generator
+// Ensures Level 5 is always the same layout every time it's played.
+class SeededRandom {
+    constructor(seed) {
+        this.seed = seed;
+    }
+    next() {
+        this.seed = (this.seed * 9301 + 49297) % 233280;
+        return this.seed / 233280;
+    }
+    // Returns a float between min and max
+    range(min, max) {
+        return min + this.next() * (max - min);
+    }
+    // Returns an integer between min and max (inclusive)
+    rangeInt(min, max) {
+        return Math.floor(this.range(min, max + 1));
+    }
+}
+
+// Constants
+const GRAVITY = 0.6;
+const FRICTION = 0.8;
+const MOVE_SPEED = 0.8;
+const MAX_SPEED = 6;
+const JUMP_FORCE = -14;
+const TILE_SIZE = 40; // Base unit for drawing
+
+class Game {
+    constructor() {
+        this.canvas = document.getElementById('gameCanvas');
+        this.ctx = this.canvas.getContext('2d');
+        
+        // Game State
+        this.state = 'MENU'; // MENU, PLAYING, PAUSED, GAMEOVER, LEVEL_COMPLETE, VICTORY
+        this.currentLevel = 1;
+        this.maxLevels = 100;
+        this.lives = 3;
+        this.totalCoins = 0;
+        this.levelStartTime = 0;
+        this.elapsedTime = 0;
+        
+        // Entities
+        this.player = {
+            x: 0, y: 0, width: 30, height: 30,
+            dx: 0, dy: 0,
+            grounded: false,
+            color: '#ef4444'
+        };
+        this.platforms = [];
+        this.coins = [];
+        this.goal = null;
+        this.particles = [];
+        
+        // Camera
+        this.camera = { x: 0, y: 0 };
+        
+        // Input
+        this.keys = { left: false, right: false, up: false };
+        
+        // Initialization
+        this.resize();
+        window.addEventListener('resize', () => this.resize());
+        this.setupInputs();
+        
+        // Start Loop
+        this.lastTime = 0;
+        requestAnimationFrame((t) => this.loop(t));
+    }
+
+    resize() {
+        this.canvas.width = window.innerWidth;
+        this.canvas.height = window.innerHeight;
+        
+        // Show mobile controls if touch device (simple check)
+        const isMobile = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+        document.getElementById('mobile-controls').style.display = isMobile ? 'block' : 'none';
+    }
+
+    setupInputs() {
+        // Keyboard
+        window.addEventListener('keydown', (e) => {
+            if (this.state !== 'PLAYING') return;
+            if (e.key === 'ArrowLeft' || e.key === 'a') this.keys.left = true;
+            if (e.key === 'ArrowRight' || e.key === 'd') this.keys.right = true;
+            if (e.key === 'ArrowUp' || e.key === 'w' || e.key === ' ') {
+                if (this.player.grounded) {
+                    this.player.dy = JUMP_FORCE;
+                    this.player.grounded = false;
+                }
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a') this.keys.left = false;
+            if (e.key === 'ArrowRight' || e.key === 'd') this.keys.right = false;
+        });
+
+        // Touch (Virtual Buttons)
+        const addTouch = (id, key) => {
+            const el = document.getElementById(id);
+            el.addEventListener('touchstart', (e) => { e.preventDefault(); 
+                if(key === 'up' && this.player.grounded && this.state === 'PLAYING') {
+                    this.player.dy = JUMP_FORCE;
+                    this.player.grounded = false;
+                } else {
+                    this.keys[key] = true; 
+                }
+            });
+            el.addEventListener('touchend', (e) => { e.preventDefault(); this.keys[key] = false; });
+        };
+        addTouch('btn-left', 'left');
+        addTouch('btn-right', 'right');
+        addTouch('btn-jump', 'up');
+
+        // Pause Button
+        document.getElementById('pause-trigger').addEventListener('click', () => {
+            if (this.state === 'PLAYING') this.pauseGame();
+        });
+    }
+
+    // --- Level Generation ---
+    generateLevel(levelNum) {
+        const rng = new SeededRandom(levelNum * 12345); // Unique seed per level
+        
+        this.platforms = [];
+        this.coins = [];
+        this.particles = [];
+        
+        // Start Platform
+        this.platforms.push({ x: 0, y: this.canvas.height - 100, w: 300, h: 100 });
+        
+        let currentX = 300;
+        let currentY = this.canvas.height - 100;
+        const levelLength = 2000 + (levelNum * 100); // Levels get longer
+        
+        // Difficulty scaling
+        const minGap = 80 + Math.min(levelNum, 50); 
+        const maxGap = 150 + Math.min(levelNum * 2, 150);
+        const platformWidthMin = 100;
+        const platformWidthMax = 300;
+        const yVariation = 120;
+
+        while (currentX < levelLength) {
+            // Determine gap
+            const gap = rng.rangeInt(minGap, maxGap);
+            
+            // Determine next platform height (keep within jumpable range)
+            const yChange = rng.rangeInt(-yVariation, yVariation);
+            let nextY = currentY + yChange;
+            
+            // Clamp Y to screen bounds (keep some margin)
+            const minY = 150;
+            const maxY = this.canvas.height - 50;
+            if (nextY < minY) nextY = minY;
+            if (nextY > maxY) nextY = maxY;
+            
+            const pWidth = rng.rangeInt(platformWidthMin, platformWidthMax);
+            
+            // Add Platform
+            this.platforms.push({ x: currentX + gap, y: nextY, w: pWidth, h: 400 }); // h is large to act as ground
+            
+            // Add Coins
+            const numCoins = rng.rangeInt(1, 4);
+            for(let i=0; i<numCoins; i++) {
+                this.coins.push({
+                    x: (currentX + gap) + 20 + (i * 25),
+                    y: nextY - 40 - (rng.rangeInt(0, 40)),
+                    r: 10,
+                    collected: false
+                });
+            }
+            
+            // Add Hazards (Spikes) on higher levels
+            if (levelNum > 5 && rng.next() > 0.7) {
+                // Spikes are just platforms that kill you? No, let's make them visual only for now 
+                // or just rely on pits for difficulty to keep it simple and fun.
+                // Let's stick to pits and platforming.
+            }
+
+            currentX += gap + pWidth;
+            currentY = nextY;
+        }
+        
+        // Goal Platform
+        const goalX = currentX + 50;
+        const goalY = currentY;
+        this.platforms.push({ x: goalX, y: goalY, w: 200, h: 400 });
+        
+        // Goal Flag
+        this.goal = { x: goalX + 80, y: goalY - 100, w: 40, h: 100 };
+        
+        // Reset Player
+        this.player.x = 50;
+        this.player.y = this.canvas.height - 200;
+        this.player.dx = 0;
+        this.player.dy = 0;
+        
+        // Reset Camera
+        this.camera.x = 0;
+    }
+
+    // --- Game Flow Control ---
+    startNewGame() {
+        this.currentLevel = 1;
+        this.lives = 3;
+        this.totalCoins = 0;
+        this.loadLevel(this.currentLevel);
+    }
+
+    loadLevel(levelNum) {
+        this.currentLevel = levelNum;
+        this.generateLevel(levelNum);
+        this.levelStartTime = Date.now();
+        this.elapsedTime = 0;
+        
+        this.setUIState('PLAYING');
+        this.updateHUD();
+    }
+
+    nextLevel() {
+        if (this.currentLevel >= this.maxLevels) {
+            this.setUIState('VICTORY');
+            document.getElementById('victory-coins').innerText = this.totalCoins;
+        } else {
+            this.loadLevel(this.currentLevel + 1);
+        }
+    }
+
+    playerDie() {
+        this.lives--;
+        this.updateHUD();
+        
+        // Particle explosion effect
+        for(let i=0; i<20; i++) {
+            this.particles.push({
+                x: this.player.x + this.player.width/2,
+                y: this.player.y + this.player.height/2,
+                dx: (Math.random() - 0.5) * 10,
+                dy: (Math.random() - 0.5) * 10,
+                life: 1.0,
+                color: 'red'
+            });
+        }
+
+        if (this.lives <= 0) {
+            this.setUIState('GAMEOVER');
+            document.getElementById('final-coins').innerText = this.totalCoins;
+        } else {
+            // Respawn at start of level
+            this.player.x = 50;
+            this.player.y = this.canvas.height - 200;
+            this.player.dx = 0;
+            this.player.dy = 0;
+            this.camera.x = 0;
+        }
+    }
+
+    pauseGame() {
+        this.setUIState('PAUSED');
+        document.getElementById('pause-level-num').innerText = this.currentLevel;
+    }
+
+    resumeGame() {
+        this.setUIState('PLAYING');
+        // Adjust start time so timer doesn't jump
+        this.levelStartTime = Date.now() - (this.elapsedTime * 1000);
+    }
+
+    returnToMainMenu() {
+        this.setUIState('MENU');
+    }
+
+    setUIState(state) {
+        this.state = state;
+        
+        // Hide all layers first
+        document.querySelectorAll('.ui-layer').forEach(el => el.classList.add('hidden'));
+        document.getElementById('hud').classList.add('hidden');
+        document.getElementById('pause-trigger').classList.add('hidden');
+
+        if (state === 'MENU') {
+            document.getElementById('main-menu').classList.remove('hidden');
+        } else if (state === 'PLAYING') {
+            document.getElementById('hud').classList.remove('hidden');
+            document.getElementById('pause-trigger').classList.remove('hidden');
+        } else if (state === 'PAUSED') {
+            document.getElementById('pause-menu').classList.remove('hidden');
+            document.getElementById('hud').classList.remove('hidden');
+        } else if (state === 'GAMEOVER') {
+            document.getElementById('game-over-screen').classList.remove('hidden');
+        } else if (state === 'LEVEL_COMPLETE') {
+            document.getElementById('level-complete-screen').classList.remove('hidden');
+            document.getElementById('level-time').innerText = this.elapsedTime.toFixed(2);
+        } else if (state === 'VICTORY') {
+            document.getElementById('victory-screen').classList.remove('hidden');
+        }
+    }
+
+    updateHUD() {
+        document.getElementById('lives-display').innerText = this.lives;
+        document.getElementById('coins-display').innerText = this.totalCoins;
+        document.getElementById('level-display').innerText = this.currentLevel;
+    }
+
+    // --- Physics & Logic ---
+    update() {
+        if (this.state !== 'PLAYING') return;
+
+        // Timer
+        this.elapsedTime = (Date.now() - this.levelStartTime) / 1000;
+        document.getElementById('time-display').innerText = this.elapsedTime.toFixed(2);
+
+        // Player Movement
+        if (this.keys.left) {
+            this.player.dx -= MOVE_SPEED;
+        }
+        if (this.keys.right) {
+            this.player.dx += MOVE_SPEED;
+        }
+
+        this.player.dx *= FRICTION;
+        this.player.dy += GRAVITY;
+
+        // Cap speed
+        if (this.player.dx > MAX_SPEED) this.player.dx = MAX_SPEED;
+        if (this.player.dx < -MAX_SPEED) this.player.dx = -MAX_SPEED;
+
+        // Apply Velocity
+        this.player.x += this.player.dx;
+        this.player.y += this.player.dy;
+        this.player.grounded = false;
+
+        // Platform Collisions
+        for (let p of this.platforms) {
+            // Simple AABB Collision
+            if (this.player.x < p.x + p.w &&
+                this.player.x + this.player.width > p.x &&
+                this.player.y < p.y + p.h &&
+                this.player.y + this.player.height > p.y) {
+                
+                // Collision detected - resolve it
+                // Determine side of collision
+                const overlapX = (this.player.width + p.w) / 2 - Math.abs((this.player.x + this.player.width / 2) - (p.x + p.w / 2));
+                const overlapY = (this.player.height + p.h) / 2 - Math.abs((this.player.y + this.player.height / 2) - (p.y + p.h / 2));
+
+                if (overlapX < overlapY) {
+                    // Horizontal collision
+                    if (this.player.dx > 0) this.player.x = p.x - this.player.width;
+                    else this.player.x = p.x + p.w;
+                    this.player.dx = 0;
+                } else {
+                    // Vertical collision
+                    if (this.player.dy > 0) {
+                        // Landing on top
+                        this.player.y = p.y - this.player.height;
+                        this.player.grounded = true;
+                        this.player.dy = 0;
+                    } else {
+                        // Hitting head
+                        this.player.y = p.y + p.h;
+                        this.player.dy = 0;
+                    }
+                }
+            }
+        }
+
+        // Coin Collection
+        for (let c of this.coins) {
+            if (!c.collected) {
+                const dx = (this.player.x + this.player.width/2) - c.x;
+                const dy = (this.player.y + this.player.height/2) - c.y;
+                const dist = Math.sqrt(dx*dx + dy*dy);
+                if (dist < c.r + this.player.width/2) {
+                    c.collected = true;
+                    this.totalCoins++;
+                    this.updateHUD();
+                    // Coin particle
+                    this.particles.push({
+                        x: c.x, y: c.y, dx: 0, dy: -2, life: 0.5, color: 'gold', text: '+1'
+                    });
+                }
+            }
+        }
+
+        // Goal Collision
+        if (this.goal) {
+             if (this.player.x < this.goal.x + this.goal.w &&
+                this.player.x + this.player.width > this.goal.x &&
+                this.player.y < this.goal.y + this.goal.h &&
+                this.player.y + this.player.height > this.goal.y) {
+                    this.setUIState('LEVEL_COMPLETE');
+            }
+        }
+
+        // Death (Falling off screen)
+        if (this.player.y > this.canvas.height + 100) {
+            this.playerDie();
+        }
+
+        // Camera Follow
+        // Keep player in middle 1/3 of screen horizontally
+        const targetCamX = this.player.x - this.canvas.width / 3;
+        // Smooth lerp
+        this.camera.x += (targetCamX - this.camera.x) * 0.1;
+        // Clamp camera (don't show left of start)
+        if (this.camera.x < 0) this.camera.x = 0;
+
+        // Particles Update
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+            let p = this.particles[i];
+            p.x += p.dx;
+            p.y += p.dy;
+            p.life -= 0.02;
+            if (p.life <= 0) this.particles.splice(i, 1);
+        }
+    }
+
+    // --- Rendering ---
+    draw() {
+        // Clear Screen
+        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+        
+        this.ctx.save();
+        this.ctx.translate(-Math.floor(this.camera.x), 0);
+
+        // Draw Platforms
+        this.ctx.fillStyle = '#65a30d'; // Green-600
+        this.ctx.strokeStyle = '#3f6212';
+        this.ctx.lineWidth = 2;
+        
+        for (let p of this.platforms) {
+            // Draw grass top
+            this.ctx.fillStyle = '#65a30d';
+            this.ctx.fillRect(p.x, p.y, p.w, 20);
+            this.ctx.strokeRect(p.x, p.y, p.w, 20);
+            
+            // Draw dirt body
+            this.ctx.fillStyle = '#78350f'; // Brown
+            this.ctx.fillRect(p.x, p.y + 20, p.w, p.h - 20);
+        }
+
+        // Draw Goal
+        if (this.goal) {
+            // Pole
+            this.ctx.fillStyle = '#fff';
+            this.ctx.fillRect(this.goal.x + 15, this.goal.y, 5, 100);
+            // Flag
+            this.ctx.fillStyle = '#ef4444';
+            this.ctx.beginPath();
+            this.ctx.moveTo(this.goal.x + 20, this.goal.y);
+            this.ctx.lineTo(this.goal.x + 60, this.goal.y + 25);
+            this.ctx.lineTo(this.goal.x + 20, this.goal.y + 50);
+            this.ctx.fill();
+        }
+
+        // Draw Coins
+        for (let c of this.coins) {
+            if (!c.collected) {
+                this.ctx.fillStyle = '#facc15'; // Yellow
+                this.ctx.beginPath();
+                this.ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+                this.ctx.fill();
+                this.ctx.strokeStyle = '#eab308';
+                this.ctx.lineWidth = 2;
+                this.ctx.stroke();
+                
+                // Shine
+                this.ctx.fillStyle = '#fff';
+                this.ctx.beginPath();
+                this.ctx.arc(c.x - 3, c.y - 3, 2, 0, Math.PI * 2);
+                this.ctx.fill();
+            }
+        }
+
+        // Draw Player
+        if (this.lives > 0) {
+            this.ctx.fillStyle = this.player.color;
+            this.ctx.fillRect(this.player.x, this.player.y, this.player.width, this.player.height);
+            
+            // Eyes (Mario style)
+            this.ctx.fillStyle = 'white';
+            this.ctx.fillRect(this.player.x + 18, this.player.y + 5, 8, 8);
+            this.ctx.fillStyle = 'black';
+            this.ctx.fillRect(this.player.x + 22, this.player.y + 7, 2, 4);
+            
+            // Hat brim
+            this.ctx.fillStyle = '#b91c1c'; // Darker red
+            this.ctx.fillRect(this.player.x - 2, this.player.y + 5, this.player.width + 4, 6);
+        }
+
+        // Draw Particles
+        for (let p of this.particles) {
+            this.ctx.globalAlpha = p.life;
+            if (p.text) {
+                this.ctx.fillStyle = p.color;
+                this.ctx.font = "bold 16px Arial";
+                this.ctx.fillText(p.text, p.x, p.y);
+            } else {
+                this.ctx.fillStyle = p.color;
+                this.ctx.fillRect(p.x, p.y, 5, 5);
+            }
+            this.ctx.globalAlpha = 1.0;
+        }
+
+        this.ctx.restore();
+    }
+
+    loop(time) {
+        // Calculate delta time if needed, but for simple physics fixed step is okay
+        this.update();
+        this.draw();
+        requestAnimationFrame((t) => this.loop(t));
+    }
+}
+
+// Start Game Instance
+const game = new Game();
+
+</script>
+</body>
+</html>

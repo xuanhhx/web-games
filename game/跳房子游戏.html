@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport"/>
+<title>跳房子游戏</title>
+<!-- Tailwind CSS -->
+<script src="https://image.uc.cn/s/uae/g/3n/mos-production/0915/3.4.17.js"></script>
+<!-- Font Awesome -->
+<script src="https://image.uc.cn/s/uae/g/3n/mos-production/fontawesome-free-7.1.0-web/js/all.min.js"></script>
+<link href="https://image.uc.cn/s/uae/g/3n/mos-production/fontawesome-free-7.1.0-web/css/fontawesome.min.css" rel="stylesheet"/>
+<!-- Canvas Confetti -->
+<script src="https://image.uc.cn/s/uae/g/3n/mos-production/cdn.jsdelivr.net/npm/canvas-confetti/1.6.0/dist/confetti.browser.min.js"></script>
+<style>
+        /* Custom Styles */
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f3f4f6;
+            overflow: hidden; /* Prevent scrolling */
+            touch-action: none; /* Prevent zoom/scroll on mobile */
+        }
+
+        #game-container {
+            max-width: 500px;
+            height: 80vh;
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* Grid Layout */
+        #game-board {
+            display: flex;
+            flex-direction: column-reverse; /* 1 at bottom, 10 at top */
+            height: 100%;
+            padding-bottom: 60px; /* Space for Start Zone */
+        }
+
+        .grid-row {
+            display: flex;
+            flex: 1;
+            justify-content: center;
+            align-items: center;
+            padding: 2px;
+            gap: 4px;
+        }
+
+        .grid-cell {
+            background-color: white;
+            border: 2px solid #374151;
+            border-radius: 0.5rem;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #374151;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            position: relative;
+            flex: 1;
+            height: 100%;
+            max-height: 80px;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        /* Single cells take full width of row area effectively, pairs share */
+        .grid-row:has(.grid-cell:only-child) .grid-cell {
+            max-width: 60%;
+        }
+
+        .grid-cell:hover {
+            background-color: #e0f2fe;
+        }
+
+        /* Active Target Highlight */
+        .grid-cell.is-target {
+            background-color: #bfdbfe;
+            border-color: #3b82f6;
+            box-shadow: 0 0 10px rgba(59, 130, 246, 0.5);
+        }
+
+        /* Keyboard Selection within pairs */
+        .grid-cell.is-selected {
+            background-color: #93c5fd;
+            transform: scale(1.05);
+            z-index: 5;
+        }
+
+        /* Player Character */
+        #player {
+            width: 40px;
+            height: 40px;
+            background-color: #ef4444;
+            border: 3px solid #fff;
+            border-radius: 50%;
+            position: absolute;
+            bottom: 20px; /* Initial position in Start Zone */
+            left: 50%;
+            transform: translateX(-50%);
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            z-index: 20;
+            transition: top 0.3s ease, left 0.3s ease, transform 0.3s ease;
+            pointer-events: none;
+        }
+
+        /* Jump Animation Class */
+        .jumping {
+            animation: jump-arc 0.3s ease-in-out;
+        }
+
+        @keyframes jump-arc {
+            0% { transform: translateX(-50%) scale(1); }
+            50% { transform: translateX(-50%) scale(1.3) translateY(-30px); }
+            100% { transform: translateX(-50%) scale(1); }
+        }
+
+        /* Shake Animation for Errors */
+        .shake {
+            animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-1px, 0, 0); }
+            20%, 80% { transform: translate3d(2px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+            40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+
+        /* Floating Text Feedback */
+        .floating-text {
+            position: absolute;
+            font-weight: bold;
+            font-size: 1.2rem;
+            pointer-events: none;
+            animation: floatUp 1s ease-out forwards;
+            z-index: 30;
+            text-shadow: 1px 1px 0 #fff;
+        }
+
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translateY(0) scale(1); }
+            100% { opacity: 0; transform: translateY(-40px) scale(1.2); }
+        }
+
+        /* Start Zone */
+        #start-zone {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 50px;
+            background: repeating-linear-gradient(
+                45deg,
+                #f3f4f6,
+                #f3f4f6 10px,
+                #e5e7eb 10px,
+                #e5e7eb 20px
+            );
+            border-top: 2px dashed #9ca3af;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #6b7280;
+            font-weight: bold;
+            z-index: 10;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col items-center justify-center bg-gray-200">
+<!-- Main Game Container -->
+<div class="w-full bg-white rounded-xl shadow-2xl border-4 border-gray-800 flex flex-col relative" id="game-container">
+<!-- HUD -->
+<div class="flex justify-between items-center p-4 bg-gray-800 text-white rounded-t-lg z-20" id="hud">
+<div class="flex items-center gap-2">
+<i class="fas fa-star text-yellow-400"></i>
+<span>得分: <span id="score-display">0</span></span>
+</div>
+<div class="flex items-center gap-2">
+<i class="fas fa-clock text-blue-400"></i>
+<span>时间: <span id="time-display">60</span>s</span>
+</div>
+<div class="flex items-center gap-2">
+<i class="fas fa-heart text-red-500"></i>
+<span id="lives-display">3</span>
+</div>
+</div>
+<!-- Game Board -->
+<div class="flex-1 w-full relative" id="game-board">
+<!-- Grid will be generated here by JS -->
+</div>
+<!-- Start Zone -->
+<div id="start-zone">起点</div>
+<!-- Player Character -->
+<div id="player"></div>
+<!-- Overlay (Start / Game Over) -->
+<div class="absolute inset-0 bg-black/80 flex flex-col justify-center items-center z-50 rounded-lg backdrop-blur-sm" id="overlay">
+<h1 class="text-4xl font-bold text-white mb-4" id="overlay-title">跳房子游戏</h1>
+<p class="text-gray-300 mb-8 text-center px-4" id="overlay-message">
+                这是一个经典的跳房子游戏。<br/>
+                你需要控制角色依次跳到编号1到10的格子上。
+            </p>
+<div class="text-sm text-gray-400 mb-6 text-center">
+<p><i class="fas fa-mouse-pointer"></i> 点击目标格子跳跃</p>
+<p><i class="fas fa-keyboard"></i> ↑/空格/回车跳跃，←/→切换选择</p>
+</div>
+<button class="px-8 py-3 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-full text-xl shadow-lg transition transform hover:scale-105 active:scale-95" id="action-btn">
+                开始游戏
+            </button>
+</div>
+</div>
+<!-- Instructions Footer -->
+<footer class="mt-4 text-gray-600 text-sm text-center px-4">
+<p>操作说明：鼠标点击或使用键盘方向键。成对格子需先选择再跳跃。</p>
+</footer>
+<script>
+        // Game Configuration
+        const GRID_CONFIG = [
+            [1], 
+            [2, 3], 
+            [4], 
+            [5, 6], 
+            [7], 
+            [8, 9], 
+            [10]
+        ]; // DOM order for column-reverse (1 bottom, 10 top)
+
+        const GAME_DURATION = 60;
+        const INITIAL_LIVES = 3;
+
+        // State Variables
+        let gameState = {
+            status: 'ready', // ready, playing, ended
+            score: 0,
+            lives: INITIAL_LIVES,
+            timeLeft: GAME_DURATION,
+            currentTarget: 1,
+            timerId: null,
+            selectedIndex: 0 // 0 for left cell in pair, 1 for right
+        };
+
+        // DOM Elements
+        const gameBoard = document.getElementById('game-board');
+        const player = document.getElementById('player');
+        const scoreDisplay = document.getElementById('score-display');
+        const timeDisplay = document.getElementById('time-display');
+        const livesDisplay = document.getElementById('lives-display');
+        const overlay = document.getElementById('overlay');
+        const overlayTitle = document.getElementById('overlay-title');
+        const overlayMessage = document.getElementById('overlay-message');
+        const actionBtn = document.getElementById('action-btn');
+        const startZone = document.getElementById('start-zone');
+
+        // Initialization
+        function initGame() {
+            renderGrid();
+            resetState();
+            setupEventListeners();
+        }
+
+        // Render the Grid
+        function renderGrid() {
+            gameBoard.innerHTML = '';
+            GRID_CONFIG.forEach(rowNumbers => {
+                const rowDiv = document.createElement('div');
+                rowDiv.className = 'grid-row';
+                
+                rowNumbers.forEach(num => {
+                    const cell = document.createElement('div');
+                    cell.className = 'grid-cell';
+                    cell.textContent = num;
+                    cell.dataset.number = num;
+                    cell.id = `cell-${num}`;
+                    
+                    // Mouse Click Event
+                    cell.addEventListener('click', () => handleInput(num));
+                    
+                    rowDiv.appendChild(cell);
+                });
+                gameBoard.appendChild(rowDiv);
+            });
+        }
+
+        // Reset Game State
+        function resetState() {
+            gameState.score = 0;
+            gameState.lives = INITIAL_LIVES;
+            gameState.timeLeft = GAME_DURATION;
+            gameState.currentTarget = 1;
+            gameState.selectedIndex = 0;
+            gameState.status = 'ready';
+            
+            updateHUD();
+            resetPlayerPosition();
+            highlightTargets();
+        }
+
+        // Start Game
+        function startGame() {
+            resetState();
+            gameState.status = 'playing';
+            overlay.classList.add('hidden');
+            
+            gameState.timerId = setInterval(() => {
+                gameState.timeLeft--;
+                updateHUD();
+                if (gameState.timeLeft <= 0) {
+                    endGame('timeout');
+                }
+            }, 1000);
+        }
+
+        // End Game
+        function endGame(reason) {
+            gameState.status = 'ended';
+            clearInterval(gameState.timerId);
+            
+            overlay.classList.remove('hidden');
+            overlayTitle.textContent = "游戏结束！";
+            
+            let msg = "";
+            if (reason === 'timeout') {
+                msg = `时间到！<br>你的最终得分为：${gameState.score}`;
+            } else if (reason === 'dead') {
+                msg = `生命值耗尽！<br>你的最终得分为：${gameState.score}`;
+            }
+            overlayMessage.innerHTML = msg;
+            actionBtn.textContent = "重新开始";
+        }
+
+        // Handle Player Input (Click or Keyboard Jump)
+        function handleInput(targetNumber) {
+            if (gameState.status !== 'playing') return;
+
+            // Logic for paired cells (2/3, 5/6, 8/9)
+            // If the target is part of a pair, we need to check if it's the *correct* one based on selection
+            // But wait, standard hopscotch allows jumping to either 2 or 3. 
+            // Let's assume the rule is: You must jump to the *current target number*.
+            // If current target is 2, you must jump to 2. If it's 3, you must jump to 3.
+            // The prompt says: "Left/Right switch selection in paired cells".
+            // This implies the game advances linearly (1 -> 2 -> 3 -> 4).
+            
+            if (targetNumber === gameState.currentTarget) {
+                // Correct Jump
+                processSuccess(targetNumber);
+            } else {
+                // Wrong Jump
+                processFail(targetNumber);
+            }
+        }
+
+        // Process Successful Jump
+        function processSuccess(targetNumber) {
+            // Move Player
+            movePlayerToCell(targetNumber);
+            
+            // Score
+            gameState.score += 10;
+            showFloatingText(targetNumber, "+10", "text-green-500");
+
+            // Check Loop Completion
+            if (targetNumber === 10) {
+                gameState.score += 50;
+                showFloatingText(targetNumber, "通关! +50", "text-yellow-400");
+                triggerConfetti();
+                gameState.currentTarget = 1; // Loop back
+            } else {
+                gameState.currentTarget++;
+            }
+
+            updateHUD();
+            highlightTargets();
+        }
+
+        // Process Failed Jump
+        function processFail(targetNumber) {
+            gameState.lives--;
+            updateHUD();
+            
+            // Visual Feedback
+            const cell = document.getElementById(`cell-${targetNumber}`);
+            cell.classList.add('shake', 'bg-red-200');
+            setTimeout(() => cell.classList.remove('shake', 'bg-red-200'), 500);
+            
+            showFloatingText(targetNumber, "错误!", "text-red-600");
+
+            if (gameState.lives <= 0) {
+                endGame('dead');
+            }
+        }
+
+        // Move Player Animation
+        function movePlayerToCell(number) {
+            const cell = document.getElementById(`cell-${number}`);
+            const containerRect = document.getElementById('game-container').getBoundingClientRect();
+            const cellRect = cell.getBoundingClientRect();
+
+            // Calculate relative position within container
+            const relativeTop = cellRect.top - containerRect.top + (cellRect.height / 2) - 20; // 20 is half player height
+            const relativeLeft = cellRect.left - containerRect.left + (cellRect.width / 2) - 20;
+
+            // Apply jump animation
+            player.classList.add('jumping');
+            
+            // Update position
+            player.style.bottom = 'auto'; // Disable bottom positioning
+            player.style.top = `${relativeTop}px`;
+            player.style.left = `${relativeLeft}px`;
+
+            // Remove animation class after it completes
+            setTimeout(() => {
+                player.classList.remove('jumping');
+            }, 300);
+        }
+
+        function resetPlayerPosition() {
+            player.style.top = 'auto';
+            player.style.bottom = '20px';
+            player.style.left = '50%';
+            player.style.transform = 'translateX(-50%)';
+        }
+
+        // Highlight Valid Targets
+        function highlightTargets() {
+            // Remove old highlights
+            document.querySelectorAll('.grid-cell').forEach(c => {
+                c.classList.remove('is-target', 'is-selected');
+            });
+
+            const target = gameState.currentTarget;
+            
+            // Check if target is part of a pair
+            const pairRow = GRID_CONFIG.find(row => row.includes(target));
+            
+            if (pairRow && pairRow.length > 1) {
+                // It's a pair (e.g., 2 and 3 are in same row, but target is specific number 2)
+                // Highlight the specific target cell
+                const cell = document.getElementById(`cell-${target}`);
+                if (cell) cell.classList.add('is-target', 'is-selected');
+            } else {
+                // Single cell
+                const cell = document.getElementById(`cell-${target}`);
+                if (cell) cell.classList.add('is-target');
+            }
+        }
+
+        // Handle Keyboard Navigation
+        function handleKeydown(e) {
+            if (gameState.status !== 'playing') return;
+
+            const pairRow = GRID_CONFIG.find(row => row.includes(gameState.currentTarget));
+
+            // Navigation Left/Right for pairs
+            if (pairRow && pairRow.length > 1) {
+                if (e.key === 'ArrowLeft') {
+                    // Switch to the smaller number in the pair if not already
+                    if (gameState.currentTarget !== pairRow[0]) {
+                        gameState.currentTarget = pairRow[0];
+                        highlightTargets();
+                    }
+                } else if (e.key === 'ArrowRight') {
+                    // Switch to the larger number in the pair if not already
+                    if (gameState.currentTarget !== pairRow[1]) {
+                        gameState.currentTarget = pairRow[1];
+                        highlightTargets();
+                    }
+                }
+            }
+
+            // Jump Actions
+            if (e.key === 'ArrowUp' || e.key === ' ' || e.key === 'Enter') {
+                e.preventDefault(); // Prevent scrolling
+                handleInput(gameState.currentTarget);
+            }
+        }
+
+        // Visual Effects
+        function showFloatingText(cellNumber, text, colorClass) {
+            const cell = document.getElementById(`cell-${cellNumber}`);
+            if (!cell) return;
+
+            const floatEl = document.createElement('div');
+            floatEl.className = `floating-text ${colorClass}`;
+            floatEl.textContent = text;
+            
+            // Center over cell
+            floatEl.style.left = '50%';
+            floatEl.style.top = '50%';
+            floatEl.style.transform = 'translate(-50%, -50%)';
+
+            cell.appendChild(floatEl);
+
+            // Cleanup
+            setTimeout(() => {
+                floatEl.remove();
+            }, 1000);
+        }
+
+        function triggerConfetti() {
+            confetti({
+                particleCount: 100,
+                spread: 70,
+                origin: { y: 0.6 }
+            });
+        }
+
+        function updateHUD() {
+            scoreDisplay.textContent = gameState.score;
+            timeDisplay.textContent = gameState.timeLeft;
+            livesDisplay.textContent = gameState.lives;
+        }
+
+        function setupEventListeners() {
+            actionBtn.addEventListener('click', () => {
+                if (gameState.status === 'ready' || gameState.status === 'ended') {
+                    startGame();
+                }
+            });
+
+            window.addEventListener('keydown', handleKeydown);
+        }
+
+        // Boot
+        initGame();
+
+    </script>
+</body>
+</html>

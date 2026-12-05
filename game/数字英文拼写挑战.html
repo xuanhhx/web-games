@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>数字英文拼写挑战</title>
+    <style>
+        :root {
+            --primary-color: #4f46e5;
+            --primary-hover: #4338ca;
+            --bg-color: #f3f4f6;
+            --card-bg: #ffffff;
+            --text-color: #1f2937;
+            --success-color: #10b981;
+            --error-color: #ef4444;
+            --shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        /* Game Container */
+        .game-container {
+            background: var(--card-bg);
+            border-radius: 1.5rem;
+            box-shadow: var(--shadow);
+            width: 100%;
+            max-width: 480px;
+            padding: 2rem;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* Header */
+        header h1 {
+            font-size: 1.5rem;
+            color: var(--primary-color);
+            margin-bottom: 0.5rem;
+            font-weight: 800;
+        }
+
+        .subtitle {
+            font-size: 0.875rem;
+            color: #6b7280;
+            margin-bottom: 1.5rem;
+        }
+
+        /* Score Board */
+        .score-board {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #eef2ff;
+            padding: 0.75rem 1rem;
+            border-radius: 0.75rem;
+            margin-bottom: 2rem;
+            font-weight: 600;
+            color: var(--primary-color);
+        }
+
+        /* Question Area */
+        .question-area {
+            margin-bottom: 2rem;
+        }
+
+        .question-number {
+            font-size: 6rem;
+            line-height: 1;
+            font-weight: 700;
+            color: var(--text-color);
+            margin-bottom: 0.5rem;
+            transition: transform 0.3s ease;
+        }
+
+        .question-label {
+            font-size: 1rem;
+            color: #9ca3af;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        /* Feedback Message */
+        .feedback-message {
+            height: 2.5rem;
+            margin-bottom: 1.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.125rem;
+            font-weight: 600;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+        }
+
+        .feedback-message.visible {
+            opacity: 1;
+        }
+
+        .feedback-message.correct {
+            color: var(--success-color);
+        }
+
+        .feedback-message.wrong {
+            color: var(--error-color);
+        }
+
+        /* Options Grid */
+        .options-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+        }
+
+        .option-btn {
+            background: white;
+            border: 2px solid #e5e7eb;
+            border-radius: 0.75rem;
+            padding: 1rem 0.5rem;
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: var(--text-color);
+            cursor: pointer;
+            transition: all 0.2s ease;
+            outline: none;
+            box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+        }
+
+        .option-btn:hover:not(:disabled) {
+            border-color: var(--primary-color);
+            color: var(--primary-color);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        .option-btn:active:not(:disabled) {
+            transform: translateY(0);
+        }
+
+        .option-btn:disabled {
+            cursor: default;
+            opacity: 0.7;
+            transform: none !important;
+        }
+
+        /* Button States */
+        .option-btn.status-correct {
+            background-color: var(--success-color);
+            border-color: var(--success-color);
+            color: white;
+        }
+
+        .option-btn.status-wrong {
+            background-color: var(--error-color);
+            border-color: var(--error-color);
+            color: white;
+            animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        /* Animations */
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-1px, 0, 0); }
+            20%, 80% { transform: translate3d(2px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+            40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+
+        @keyframes popIn {
+            0% { transform: scale(0.8); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        .pop-in {
+            animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        /* Footer */
+        footer {
+            margin-top: 2rem;
+            font-size: 0.75rem;
+            color: #9ca3af;
+        }
+
+        /* Responsive adjustments */
+        @media (max-width: 400px) {
+            .question-number {
+                font-size: 4.5rem;
+            }
+            .options-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-container">
+        <header>
+            <h1>Number Spelling Challenge</h1>
+            <p class="subtitle">数字英文拼写挑战</p>
+        </header>
+
+        <div class="score-board">
+            <span>Score: <span id="score-val">0</span></span>
+            <span>Round: <span id="round-val">1</span></span>
+        </div>
+
+        <main>
+            <div class="question-area">
+                <div id="question-number" class="question-number pop-in">?</div>
+                <div class="question-label">Select the correct spelling</div>
+            </div>
+
+            <div id="feedback" class="feedback-message"></div>
+
+            <div id="options-container" class="options-grid">
+                <!-- Buttons will be generated here -->
+                <button class="option-btn">Option 1</button>
+                <button class="option-btn">Option 2</button>
+                <button class="option-btn">Option 3</button>
+                <button class="option-btn">Option 4</button>
+            </div>
+        </main>
+    </div>
+
+    <footer>
+        &copy; 2026 Number Spelling Game
+    </footer>
+
+    <script>
+        // Game Data
+        const gameData = [
+            { num: 1, word: 'one' },
+            { num: 2, word: 'two' },
+            { num: 3, word: 'three' },
+            { num: 4, word: 'four' },
+            { num: 5, word: 'five' },
+            { num: 6, word: 'six' },
+            { num: 7, word: 'seven' },
+            { num: 8, word: 'eight' },
+            { num: 9, word: 'nine' },
+            { num: 10, word: 'ten' }
+        ];
+
+        // State Management
+        const state = {
+            questionQueue: [],       // Array of numbers to be asked
+            currentIndex: 0,         // Current index in the queue
+            currentTarget: null,     // Current target object {num, word}
+            score: 0,
+            totalAnswered: 0,
+            isWaiting: false,        // Prevents clicking during delay
+            roundCount: 1
+        };
+
+        // DOM Elements
+        const elQuestionNumber = document.getElementById('question-number');
+        const elOptionsContainer = document.getElementById('options-container');
+        const elFeedback = document.getElementById('feedback');
+        const elScoreVal = document.getElementById('score-val');
+        const elRoundVal = document.getElementById('round-val');
+
+        // Utility: Fisher-Yates Shuffle
+        function shuffleArray(array) {
+            const arr = [...array];
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+
+        // Initialize Game
+        function initGame() {
+            // Create a shuffled queue of numbers 1-10
+            const allNumbers = gameData.map(item => item.num);
+            state.questionQueue = shuffleArray(allNumbers);
+            state.currentIndex = 0;
+            state.score = 0;
+            state.totalAnswered = 0;
+            state.roundCount = 1;
+            
+            updateScoreDisplay();
+            loadQuestion();
+        }
+
+        // Load Next Question
+        function loadQuestion() {
+            // Reset UI state
+            state.isWaiting = false;
+            elFeedback.className = 'feedback-message'; // remove visible/correct/wrong classes
+            elFeedback.textContent = '';
+            elQuestionNumber.classList.remove('pop-in');
+            void elQuestionNumber.offsetWidth; // trigger reflow to restart animation
+            elQuestionNumber.classList.add('pop-in');
+
+            // Check if round is complete
+            if (state.currentIndex >= state.questionQueue.length) {
+                // Reshuffle and restart loop
+                const allNumbers = gameData.map(item => item.num);
+                state.questionQueue = shuffleArray(allNumbers);
+                state.currentIndex = 0;
+                state.roundCount++;
+                elRoundVal.textContent = state.roundCount;
+            }
+
+            // Get current target number
+            const targetNum = state.questionQueue[state.currentIndex];
+            state.currentTarget = gameData.find(item => item.num === targetNum);
+
+            // Render Question
+            elQuestionNumber.textContent = state.currentTarget.num;
+
+            // Generate Options
+            generateOptions(state.currentTarget);
+        }
+
+        // Generate Options (1 correct, 3 wrong)
+        function generateOptions(target) {
+            // Get wrong options (filter out target)
+            const wrongOptions = gameData.filter(item => item.num !== target.num);
+            // Pick 3 random wrong options
+            const selectedWrong = shuffleArray(wrongOptions).slice(0, 3);
+            
+            // Combine and shuffle
+            const allOptions = shuffleArray([target, ...selectedWrong]);
+
+            // Render Buttons
+            elOptionsContainer.innerHTML = '';
+            allOptions.forEach(option => {
+                const btn = document.createElement('button');
+                btn.className = 'option-btn';
+                btn.textContent = option.word;
+                btn.onclick = () => handleAnswer(btn, option.word);
+                elOptionsContainer.appendChild(btn);
+            });
+        }
+
+        // Handle User Answer
+        function handleAnswer(clickedBtn, selectedWord) {
+            if (state.isWaiting) return;
+            state.isWaiting = true;
+
+            const isCorrect = selectedWord === state.currentTarget.word;
+            state.totalAnswered++;
+
+            // Disable all buttons
+            const allBtns = document.querySelectorAll('.option-btn');
+            allBtns.forEach(btn => btn.disabled = true);
+
+            if (isCorrect) {
+                // Correct Logic
+                state.score++;
+                clickedBtn.classList.add('status-correct');
+                showFeedback(true, "Correct!");
+            } else {
+                // Wrong Logic
+                clickedBtn.classList.add('status-wrong');
+                
+                // Highlight the correct button
+                allBtns.forEach(btn => {
+                    if (btn.textContent === state.currentTarget.word) {
+                        btn.classList.add('status-correct');
+                    }
+                });
+
+                showFeedback(false, `Wrong! 正确答案是：${state.currentTarget.word}`);
+            }
+
+            updateScoreDisplay();
+
+            // Auto advance after delay
+            setTimeout(() => {
+                state.currentIndex++;
+                loadQuestion();
+            }, 2000); // 2 seconds delay
+        }
+
+        // Show Feedback Message
+        function showFeedback(isCorrect, text) {
+            elFeedback.textContent = text;
+            elFeedback.classList.add('visible');
+            elFeedback.classList.add(isCorrect ? 'correct' : 'wrong');
+        }
+
+        // Update Score UI
+        function updateScoreDisplay() {
+            elScoreVal.textContent = `${state.score}/${state.totalAnswered}`;
+        }
+
+        // Start the game
+        initGame();
+
+    </script>
+</body>
+</html>

@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>接水果大挑战</title>
+    <style>
+        /* CSS Reset & Basic Setup */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            touch-action: none; /* Prevent default touch actions like scrolling */
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: linear-gradient(135deg, #87CEEB 0%, #E0F7FA 100%);
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* Header / HUD */
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 20px;
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(5px);
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            z-index: 10;
+            height: 60px;
+        }
+
+        .score-board {
+            display: flex;
+            gap: 20px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            color: #333;
+        }
+
+        .score-item span {
+            color: #ff6b6b;
+        }
+
+        /* Game Area */
+        #game-container {
+            position: relative;
+            flex: 1;
+            width: 100%;
+            overflow: hidden;
+            cursor: pointer;
+        }
+
+        /* Entities */
+        .basket {
+            position: absolute;
+            bottom: 20px;
+            font-size: 4rem;
+            width: 80px;
+            height: 80px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transform: translateX(-50%); /* Center anchor */
+            z-index: 5;
+            transition: transform 0.05s linear;
+            filter: drop-shadow(0 5px 5px rgba(0,0,0,0.2));
+        }
+
+        .fruit {
+            position: absolute;
+            font-size: 2.5rem;
+            width: 50px;
+            height: 50px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 4;
+            will-change: transform;
+        }
+
+        /* UI Overlays (Start / Game Over) */
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.6);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+            color: white;
+            text-align: center;
+            transition: opacity 0.3s ease;
+        }
+
+        .overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .overlay h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        }
+
+        .overlay p {
+            font-size: 1.2rem;
+            margin-bottom: 30px;
+            color: #eee;
+        }
+
+        .btn {
+            background: #ff6b6b;
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 1.5rem;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(255, 107, 107, 0.4);
+            transition: transform 0.1s, background 0.2s;
+            font-weight: bold;
+        }
+
+        .btn:active {
+            transform: scale(0.95);
+            background: #ff5252;
+        }
+
+        /* Instructions Footer */
+        .instructions {
+            position: absolute;
+            bottom: 10px;
+            width: 100%;
+            text-align: center;
+            font-size: 0.9rem;
+            color: rgba(0,0,0,0.4);
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        /* Responsive adjustments */
+        @media (max-width: 600px) {
+            .basket { font-size: 3rem; width: 60px; height: 60px; bottom: 10px; }
+            .fruit { font-size: 2rem; width: 40px; height: 40px; }
+            .overlay h1 { font-size: 2rem; }
+            header { padding: 10px; font-size: 0.9rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Header with Score Info -->
+    <header>
+        <div class="title">🍎 接水果</div>
+        <div class="score-board">
+            <div class="score-item">得分: <span id="current-score">0</span></div>
+            <div class="score-item">最高: <span id="high-score">0</span></div>
+        </div>
+    </header>
+
+    <!-- Main Game Area -->
+    <main id="game-container">
+        <!-- Basket Element -->
+        <div id="basket" class="basket">🧺</div>
+        
+        <!-- Start Screen -->
+        <div id="start-screen" class="overlay">
+            <h1>准备好了吗？</h1>
+            <p>左右移动篮子接住掉落的水果</p>
+            <button class="btn" id="start-btn">开始游戏</button>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="game-over-screen" class="overlay hidden">
+            <h1>游戏结束</h1>
+            <p>最终得分: <span id="final-score">0</span></p>
+            <button class="btn" id="restart-btn">重新开始</button>
+        </div>
+
+        <div class="instructions">
+            电脑：使用 ← → 键移动 | 手机：触摸并拖动
+        </div>
+    </main>
+
+    <script>
+        /**
+         * Game Configuration and State
+         */
+        const GAME_CONFIG = {
+            initialSpeed: 3,         // Initial falling speed
+            spawnRate: 1000,         // Milliseconds between spawns
+            speedIncrement: 0.2,     // Speed increase per score point
+            maxSpeed: 12,            // Max falling speed cap
+            basketSpeed: 8,          // Keyboard movement speed
+            fruits: ['🍎', '🍌', '🍉', '🍇', '🍒']
+        };
+
+        let state = {
+            isPlaying: false,
+            score: 0,
+            highScore: 0,
+            lastTime: 0,
+            spawnTimer: 0,
+            currentSpeed: GAME_CONFIG.initialSpeed,
+            fruits: [], // Array to hold active fruit objects
+            basketX: 50, // Percentage (0-100)
+            basketDirection: 0, // -1 left, 1 right, 0 stop
+            keys: { ArrowLeft: false, ArrowRight: false }
+        };
+
+        // DOM Elements
+        const container = document.getElementById('game-container');
+        const basketEl = document.getElementById('basket');
+        const scoreEl = document.getElementById('current-score');
+        const highScoreEl = document.getElementById('high-score');
+        const finalScoreEl = document.getElementById('final-score');
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const startBtn = document.getElementById('start-btn');
+        const restartBtn = document.getElementById('restart-btn');
+
+        /**
+         * Initialization
+         */
+        function init() {
+            // Load high score from local storage
+            const savedScore = localStorage.getItem('fruitGameHighScore');
+            if (savedScore) {
+                state.highScore = parseInt(savedScore, 10);
+                highScoreEl.textContent = state.highScore;
+            }
+
+            // Event Listeners
+            startBtn.addEventListener('click', startGame);
+            restartBtn.addEventListener('click', startGame);
+
+            // Keyboard Controls
+            window.addEventListener('keydown', (e) => {
+                if (state.keys.hasOwnProperty(e.code)) state.keys[e.code] = true;
+            });
+            window.addEventListener('keyup', (e) => {
+                if (state.keys.hasOwnProperty(e.code)) state.keys[e.code] = false;
+            });
+
+            // Touch Controls
+            container.addEventListener('touchstart', handleTouch, { passive: false });
+            container.addEventListener('touchmove', handleTouch, { passive: false });
+            container.addEventListener('touchend', () => { state.basketDirection = 0; });
+        }
+
+        /**
+         * Touch Handler
+         * Maps touch position relative to the basket to determine movement direction
+         */
+        function handleTouch(e) {
+            if (!state.isPlaying) return;
+            e.preventDefault(); // Prevent scrolling
+
+            const touch = e.touches[0];
+            const containerRect = container.getBoundingClientRect();
+            const touchX = touch.clientX - containerRect.left;
+            
+            // Calculate basket center position in pixels
+            const basketRect = basketEl.getBoundingClientRect();
+            const basketCenter = (basketRect.left + basketRect.right) / 2 - containerRect.left;
+
+            // Simple logic: if touch is left of basket center, move left, else right
+            // This creates a "follow" feel or a "push" feel. 
+            // Let's implement direct 1:1 mapping for better control on mobile.
+            // Convert pixel X to percentage
+            const touchPercent = (touchX / containerRect.width) * 100;
+            
+            // Smoothly move towards touch position
+            // We set a target, the loop handles interpolation
+            state.targetBasketX = Math.max(5, Math.min(95, touchPercent));
+        }
+
+        /**
+         * Start Game Logic
+         */
+        function startGame() {
+            // Reset State
+            state.isPlaying = true;
+            state.score = 0;
+            state.currentSpeed = GAME_CONFIG.initialSpeed;
+            state.fruits = [];
+            state.spawnTimer = 0;
+            state.basketX = 50;
+            state.targetBasketX = 50; // For touch control
+            state.keys.ArrowLeft = false;
+            state.keys.ArrowRight = false;
+
+            // Update UI
+            scoreEl.textContent = '0';
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+
+            // Clear existing fruit elements
+            document.querySelectorAll('.fruit').forEach(el => el.remove());
+
+            // Start Loop
+            state.lastTime = performance.now();
+            requestAnimationFrame(gameLoop);
+        }
+
+        /**
+         * Game Over Logic
+         */
+        function gameOver() {
+            state.isPlaying = false;
+            
+            // Update High Score
+            if (state.score > state.highScore) {
+                state.highScore = state.score;
+                localStorage.setItem('fruitGameHighScore', state.highScore);
+                highScoreEl.textContent = state.highScore;
+            }
+
+            finalScoreEl.textContent = state.score;
+            gameOverScreen.classList.remove('hidden');
+        }
+
+        /**
+         * Main Game Loop
+         */
+        function gameLoop(timestamp) {
+            if (!state.isPlaying) return;
+
+            const deltaTime = timestamp - state.lastTime;
+            state.lastTime = timestamp;
+
+            update(deltaTime);
+            render();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        /**
+         * Update Game State
+         */
+        function update(deltaTime) {
+            // 1. Move Basket
+            // Keyboard Logic
+            if (state.keys.ArrowLeft) {
+                state.basketX -= (GAME_CONFIG.basketSpeed * deltaTime) / 10;
+                state.targetBasketX = state.basketX; // Sync touch target
+            }
+            if (state.keys.ArrowRight) {
+                state.basketX += (GAME_CONFIG.basketSpeed * deltaTime) / 10;
+                state.targetBasketX = state.basketX; // Sync touch target
+            }
+
+            // Touch Logic (Smooth interpolation towards target)
+            if (state.targetBasketX !== undefined) {
+                const diff = state.targetBasketX - state.basketX;
+                if (Math.abs(diff) > 0.5) {
+                    state.basketX += diff * 0.2; // Ease factor
+                } else {
+                    state.basketX = state.targetBasketX;
+                }
+            }
+
+            // Clamp Basket Position
+            if (state.basketX < 5) state.basketX = 5;
+            if (state.basketX > 95) state.basketX = 95;
+
+            // 2. Spawn Fruits
+            state.spawnTimer += deltaTime;
+            // Spawn rate gets slightly faster as score increases
+            const currentSpawnRate = Math.max(400, GAME_CONFIG.spawnRate - (state.score * 10));
+            
+            if (state.spawnTimer > currentSpawnRate) {
+                spawnFruit();
+                state.spawnTimer = 0;
+            }
+
+            // 3. Move Fruits & Collision Detection
+            const containerHeight = container.clientHeight;
+            const basketRect = basketEl.getBoundingClientRect();
+            
+            // Define basket hit box (slightly smaller than visual element for fairness)
+            const hitBox = {
+                left: basketRect.left + 10,
+                right: basketRect.right - 10,
+                top: basketRect.top + 10,
+                bottom: basketRect.bottom
+            };
+
+            for (let i = state.fruits.length - 1; i >= 0; i--) {
+                const fruit = state.fruits[i];
+                
+                // Move fruit down (pixels per ms converted to speed factor)
+                // Using speed factor relative to 60fps roughly
+                const moveStep = (state.currentSpeed * deltaTime) / 16; 
+                fruit.y += moveStep;
+
+                // Check Collision with Basket
+                const fruitRect = fruit.element.getBoundingClientRect();
+
+                // Simple AABB Collision
+                if (
+                    fruitRect.bottom >= hitBox.top &&
+                    fruitRect.top <= hitBox.bottom &&
+                    fruitRect.right >= hitBox.left &&
+                    fruitRect.left <= hitBox.right
+                ) {
+                    // Caught!
+                    handleCatch(fruit, i);
+                    continue;
+                }
+
+                // Check Miss (Fell off screen)
+                if (fruit.y > containerHeight) {
+                    gameOver();
+                    return;
+                }
+            }
+        }
+
+        /**
+         * Render DOM Elements
+         */
+        function render() {
+            // Render Basket
+            basketEl.style.left = `${state.basketX}%`;
+
+            // Render Fruits
+            state.fruits.forEach(fruit => {
+                fruit.element.style.transform = `translate(${fruit.x}px, ${fruit.y}px)`;
+            });
+        }
+
+        /**
+         * Spawn a new fruit
+         */
+        function spawnFruit() {
+            const type = GAME_CONFIG.fruits[Math.floor(Math.random() * GAME_CONFIG.fruits.length)];
+            const el = document.createElement('div');
+            el.classList.add('fruit');
+            el.textContent = type;
+            container.appendChild(el);
+
+            // Random X position (keep within 5% to 95% width)
+            const randomXPercent = 5 + Math.random() * 90;
+            const containerWidth = container.clientWidth;
+            const xPos = (randomXPercent / 100) * containerWidth - 25; // Center the 50px fruit
+
+            state.fruits.push({
+                element: el,
+                x: xPos,
+                y: -50, // Start above screen
+                type: type
+            });
+        }
+
+        /**
+         * Handle Catching a Fruit
+         */
+        function handleCatch(fruit, index) {
+            // Remove from DOM and Array
+            fruit.element.remove();
+            state.fruits.splice(index, 1);
+
+            // Update Score
+            state.score++;
+            scoreEl.textContent = state.score;
+
+            // Increase Difficulty
+            if (state.currentSpeed < GAME_CONFIG.maxSpeed) {
+                state.currentSpeed += GAME_CONFIG.speedIncrement;
+            }
+
+            // Visual feedback (Basket bounce)
+            basketEl.style.transform = 'translateX(-50%) scale(1.2)';
+            setTimeout(() => {
+                basketEl.style.transform = 'translateX(-50%) scale(1)';
+            }, 100);
+        }
+
+        // Run initialization
+        init();
+
+    </script>
+</body>
+</html>

@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>星际战机 - HTML5 Canvas 射击游戏</title>
+    <style>
+        /* CSS Reset & Basic Layout */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none; /* Prevent text selection on touch */
+            -webkit-user-select: none;
+            touch-action: none; /* Prevent default touch scrolling */
+        }
+
+        body {
+            background-color: #0f0f1a;
+            color: #ffffff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden; /* No scrollbars */
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* Game Container */
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            max-width: 600px; /* Limit width on desktop for better gameplay feel */
+            background: linear-gradient(to bottom, #000000, #1a1a2e);
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* UI Overlays */
+        .ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none; /* Let clicks pass through to canvas when playing */
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+        }
+
+        /* HUD (Heads Up Display) */
+        #hud {
+            justify-content: flex-start;
+            padding: 20px;
+            flex-direction: row;
+            justify-content: space-between;
+            height: auto;
+            align-items: flex-start;
+        }
+
+        .score-box {
+            font-size: 24px;
+            font-weight: bold;
+            color: #00ffff;
+            text-shadow: 0 0 10px rgba(0, 255, 255, 0.5);
+        }
+
+        .level-box {
+            font-size: 18px;
+            color: #ffaa00;
+        }
+
+        /* Start & End Screens */
+        #start-screen, #game-over-screen {
+            background: rgba(0, 0, 0, 0.85);
+            pointer-events: auto; /* Enable clicks on buttons */
+            backdrop-filter: blur(5px);
+            transition: opacity 0.3s ease;
+        }
+
+        .hidden {
+            opacity: 0;
+            pointer-events: none !important;
+        }
+
+        h1 {
+            font-size: 48px;
+            margin-bottom: 10px;
+            background: linear-gradient(45deg, #00ffff, #0088ff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            text-align: center;
+        }
+
+        p.subtitle {
+            font-size: 16px;
+            color: #cccccc;
+            margin-bottom: 40px;
+            text-align: center;
+            line-height: 1.5;
+            max-width: 80%;
+        }
+
+        .btn {
+            background: linear-gradient(90deg, #0088ff, #00ffff);
+            border: none;
+            padding: 15px 40px;
+            color: #000;
+            font-size: 20px;
+            font-weight: bold;
+            border-radius: 30px;
+            cursor: pointer;
+            box-shadow: 0 0 15px rgba(0, 255, 255, 0.4);
+            transition: transform 0.1s, box-shadow 0.1s;
+            text-transform: uppercase;
+        }
+
+        .btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 25px rgba(0, 255, 255, 0.6);
+        }
+
+        .btn:active {
+            transform: scale(0.95);
+        }
+
+        .instructions {
+            margin-top: 30px;
+            font-size: 14px;
+            color: #888;
+            background: rgba(255, 255, 255, 0.1);
+            padding: 15px;
+            border-radius: 10px;
+            text-align: left;
+        }
+
+        .key {
+            display: inline-block;
+            background: #333;
+            padding: 2px 6px;
+            border-radius: 4px;
+            border-bottom: 2px solid #111;
+            color: #fff;
+            font-family: monospace;
+            margin: 0 2px;
+        }
+
+        /* Mobile specific adjustments */
+        @media (max-width: 600px) {
+            h1 { font-size: 36px; }
+            .btn { padding: 12px 30px; font-size: 18px; }
+            #game-container { max-width: 100%; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <!-- Canvas Layer -->
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- HUD Layer (Score, Level) -->
+        <div id="hud" class="ui-layer hidden">
+            <div class="score-box">得分: <span id="scoreVal">0</span></div>
+            <div class="level-box">等级: <span id="levelVal">1</span></div>
+        </div>
+
+        <!-- Start Screen -->
+        <div id="start-screen" class="ui-layer">
+            <h1>星际战机</h1>
+            <p class="subtitle">保卫银河系，击落来袭的敌机！</p>
+            <button class="btn" id="startBtn">开始任务</button>
+            
+            <div class="instructions">
+                <div style="margin-bottom: 8px;"><strong>💻 电脑操作:</strong></div>
+                <div><span class="key">←</span> <span class="key">→</span> <span class="key">↑</span> <span class="key">↓</span> 移动</div>
+                <div style="margin-top:5px;"><span class="key">空格</span> 射击</div>
+                
+                <div style="margin: 15px 0 8px 0;"><strong>📱 手机操作:</strong></div>
+                <div>手指拖拽移动飞机</div>
+                <div>按住屏幕自动射击</div>
+            </div>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="game-over-screen" class="ui-layer hidden">
+            <h1 style="color: #ff4444; -webkit-text-fill-color: #ff4444;">任务失败</h1>
+            <p class="subtitle">最终得分: <span id="finalScore" style="color: #fff; font-weight: bold;">0</span></p>
+            <button class="btn" id="restartBtn">再次挑战</button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * Game Constants & Setup
+         */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // UI Elements
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const hud = document.getElementById('hud');
+        const scoreEl = document.getElementById('scoreVal');
+        const levelEl = document.getElementById('levelVal');
+        const finalScoreEl = document.getElementById('finalScore');
+        const startBtn = document.getElementById('startBtn');
+        const restartBtn = document.getElementById('restartBtn');
+
+        // Game State
+        let gameState = 'START'; // START, PLAYING, GAMEOVER
+        let animationId;
+        let lastTime = 0;
+        let score = 0;
+        let level = 1;
+        
+        // Difficulty Settings
+        let enemySpawnTimer = 0;
+        let enemySpawnInterval = 1000; // ms
+        let enemySpeedMultiplier = 1;
+
+        // Input State
+        const keys = {
+            ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false,
+            w: false, s: false, a: false, d: false,
+            " ": false
+        };
+        
+        // Touch State
+        const touchInput = {
+            active: false,
+            x: 0,
+            y: 0,
+            prevX: 0,
+            prevY: 0
+        };
+
+        /**
+         * Resize Handling
+         * Ensures canvas looks sharp on all devices (DPI scaling)
+         */
+        function resizeCanvas() {
+            const container = document.getElementById('game-container');
+            const dpr = window.devicePixelRatio || 1;
+            const rect = container.getBoundingClientRect();
+            
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            
+            // Scale context to match logical CSS pixels
+            ctx.scale(dpr, dpr);
+            
+            // Store logical dimensions for game logic
+            canvas.logicalWidth = rect.width;
+            canvas.logicalHeight = rect.height;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        /**
+         * Game Entities
+         */
+
+        // Background Stars
+        const stars = [];
+        function initStars() {
+            stars.length = 0;
+            for(let i=0; i<50; i++) {
+                stars.push({
+                    x: Math.random() * canvas.logicalWidth,
+                    y: Math.random() * canvas.logicalHeight,
+                    size: Math.random() * 2 + 0.5,
+                    speed: Math.random() * 2 + 0.5
+                });
+            }
+        }
+
+        // Player Class
+        class Player {
+            constructor() {
+                this.width = 40;
+                this.height = 50;
+                this.x = canvas.logicalWidth / 2 - this.width / 2;
+                this.y = canvas.logicalHeight - 100;
+                this.speed = 5;
+                this.color = '#00ffff';
+                this.lastShotTime = 0;
+                this.shootDelay = 200; // ms
+            }
+
+            update(dt) {
+                // Keyboard Movement
+                if (keys.ArrowLeft || keys.a) this.x -= this.speed;
+                if (keys.ArrowRight || keys.d) this.x += this.speed;
+                if (keys.ArrowUp || keys.w) this.y -= this.speed;
+                if (keys.ArrowDown || keys.s) this.y += this.speed;
+
+                // Touch Movement (Relative)
+                if (touchInput.active) {
+                    const dx = touchInput.x - touchInput.prevX;
+                    const dy = touchInput.y - touchInput.prevY;
+                    this.x += dx;
+                    this.y += dy;
+                    
+                    // Reset prev to current for next frame delta
+                    touchInput.prevX = touchInput.x;
+                    touchInput.prevY = touchInput.y;
+                }
+
+                // Boundaries
+                if (this.x < 0) this.x = 0;
+                if (this.x + this.width > canvas.logicalWidth) this.x = canvas.logicalWidth - this.width;
+                if (this.y < 0) this.y = 0;
+                if (this.y + this.height > canvas.logicalHeight) this.y = canvas.logicalHeight - this.height;
+
+                // Shooting
+                const now = Date.now();
+                // Keyboard: Spacebar | Touch: Always active when touching
+                if (keys[" "] || touchInput.active) {
+                    if (now - this.lastShotTime > this.shootDelay) {
+                        this.shoot();
+                        this.lastShotTime = now;
+                    }
+                }
+            }
+
+            shoot() {
+                // Create two bullets for cooler effect
+                bullets.push(new Bullet(this.x, this.y));
+                bullets.push(new Bullet(this.x + this.width, this.y));
+            }
+
+            draw() {
+                ctx.save();
+                ctx.translate(this.x + this.width/2, this.y + this.height/2);
+                
+                // Draw Fighter Jet Shape
+                ctx.beginPath();
+                ctx.moveTo(0, -this.height/2); // Nose
+                ctx.lineTo(this.width/2, this.height/2); // Right Wing
+                ctx.lineTo(0, this.height/4); // Center Engine notch
+                ctx.lineTo(-this.width/2, this.height/2); // Left Wing
+                ctx.closePath();
+                
+                ctx.fillStyle = this.color;
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = this.color;
+                ctx.fill();
+
+                // Engine Flame
+                ctx.beginPath();
+                ctx.moveTo(-5, this.height/4);
+                ctx.lineTo(5, this.height/4);
+                ctx.lineTo(0, this.height/4 + Math.random() * 15 + 5);
+                ctx.fillStyle = '#ffaa00';
+                ctx.fill();
+
+                ctx.restore();
+            }
+        }
+
+        // Bullet Class
+        class Bullet {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.width = 4;
+                this.height = 15;
+                this.speed = 10;
+                this.markedForDeletion = false;
+            }
+
+            update() {
+                this.y -= this.speed;
+                if (this.y < 0) this.markedForDeletion = true;
+            }
+
+            draw() {
+                ctx.fillStyle = '#ffff00';
+                ctx.shadowBlur = 5;
+                ctx.shadowColor = '#ffff00';
+                ctx.fillRect(this.x - this.width/2, this.y, this.width, this.height);
+                ctx.shadowBlur = 0;
+            }
+        }
+
+        // Enemy Class
+        class Enemy {
+            constructor() {
+                this.width = 40;
+                this.height = 40;
+                this.x = Math.random() * (canvas.logicalWidth - this.width);
+                this.y = -this.height;
+                // Speed increases with level
+                this.speed = (Math.random() * 2 + 2) * enemySpeedMultiplier; 
+                this.markedForDeletion = false;
+                this.color = '#ff4444';
+                this.rotation = 0;
+                this.rotationSpeed = (Math.random() - 0.5) * 0.1;
+            }
+
+            update() {
+                this.y += this.speed;
+                this.rotation += this.rotationSpeed;
+                if (this.y > canvas.logicalHeight) this.markedForDeletion = true;
+            }
+
+            draw() {
+                ctx.save();
+                ctx.translate(this.x + this.width/2, this.y + this.height/2);
+                ctx.rotate(this.rotation);
+                
+                // Draw Enemy Shape (Inverted Triangle-ish)
+                ctx.beginPath();
+                ctx.moveTo(-this.width/2, -this.height/2);
+                ctx.lineTo(this.width/2, -this.height/2);
+                ctx.lineTo(0, this.height/2);
+                ctx.closePath();
+                
+                ctx.fillStyle = this.color;
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = '#ff0000';
+                ctx.fill();
+
+                // Core
+                ctx.beginPath();
+                ctx.arc(0, 0, 8, 0, Math.PI * 2);
+                ctx.fillStyle = '#880000';
+                ctx.fill();
+
+                ctx.restore();
+            }
+        }
+
+        // Particle Class (Explosion Effect)
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.size = Math.random() * 3 + 2;
+                this.speedX = (Math.random() - 0.5) * 6;
+                this.speedY = (Math.random() - 0.5) * 6;
+                this.color = color;
+                this.life = 1.0; // Opacity
+                this.decay = Math.random() * 0.03 + 0.02;
+            }
+
+            update() {
+                this.x += this.speedX;
+                this.y += this.speedY;
+                this.life -= this.decay;
+            }
+
+            draw() {
+                ctx.globalAlpha = this.life;
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1.0;
+            }
+        }
+
+        /**
+         * Game Logic Variables
+         */
+        let player;
+        let bullets = [];
+        let enemies = [];
+        let particles = [];
+
+        function initGame() {
+            player = new Player();
+            bullets = [];
+            enemies = [];
+            particles = [];
+            score = 0;
+            level = 1;
+            enemySpeedMultiplier = 1;
+            enemySpawnInterval = 1000;
+            
+            scoreEl.innerText = score;
+            levelEl.innerText = level;
+            
+            initStars();
+        }
+
+        function spawnEnemy(dt) {
+            enemySpawnTimer += dt;
+            if (enemySpawnTimer > enemySpawnInterval) {
+                enemies.push(new Enemy());
+                enemySpawnTimer = 0;
+            }
+        }
+
+        function checkCollisions() {
+            // Bullet vs Enemy
+            bullets.forEach(bullet => {
+                enemies.forEach(enemy => {
+                    if (!bullet.markedForDeletion && !enemy.markedForDeletion) {
+                        if (
+                            bullet.x < enemy.x + enemy.width &&
+                            bullet.x + bullet.width > enemy.x &&
+                            bullet.y < enemy.y + enemy.height &&
+                            bullet.y + bullet.height > enemy.y
+                        ) {
+                            // Hit
+                            bullet.markedForDeletion = true;
+                            enemy.markedForDeletion = true;
+                            createExplosion(enemy.x + enemy.width/2, enemy.y + enemy.height/2, '#ffaa00');
+                            increaseScore();
+                        }
+                    }
+                });
+            });
+
+            // Player vs Enemy
+            enemies.forEach(enemy => {
+                if (!enemy.markedForDeletion) {
+                    // Simple AABB collision with a bit of padding for fairness
+                    const padding = 10;
+                    if (
+                        player.x + padding < enemy.x + enemy.width - padding &&
+                        player.x + player.width - padding > enemy.x + padding &&
+                        player.y + padding < enemy.y + enemy.height - padding &&
+                        player.y + player.height - padding > enemy.y + padding
+                    ) {
+                        createExplosion(player.x + player.width/2, player.y + player.height/2, '#00ffff');
+                        endGame();
+                    }
+                }
+            });
+        }
+
+        function createExplosion(x, y, color) {
+            for (let i = 0; i < 15; i++) {
+                particles.push(new Particle(x, y, color));
+            }
+        }
+
+        function increaseScore() {
+            score += 100;
+            scoreEl.innerText = score;
+
+            // Difficulty Progression
+            if (score % 1000 === 0) {
+                level++;
+                levelEl.innerText = level;
+                // Increase difficulty
+                enemySpeedMultiplier += 0.1;
+                enemySpawnInterval = Math.max(200, enemySpawnInterval - 50);
+            }
+        }
+
+        function endGame() {
+            gameState = 'GAMEOVER';
+            finalScoreEl.innerText = score;
+            hud.classList.add('hidden');
+            gameOverScreen.classList.remove('hidden');
+        }
+
+        /**
+         * Main Game Loop
+         */
+        function animate(timestamp) {
+            if (gameState !== 'PLAYING') return;
+
+            const dt = timestamp - lastTime;
+            lastTime = timestamp;
+
+            ctx.clearRect(0, 0, canvas.logicalWidth, canvas.logicalHeight);
+
+            // Draw Background Stars
+            ctx.fillStyle = '#ffffff';
+            stars.forEach(star => {
+                star.y += star.speed;
+                if (star.y > canvas.logicalHeight) star.y = 0;
+                ctx.globalAlpha = Math.random() * 0.5 + 0.3;
+                ctx.beginPath();
+                ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            ctx.globalAlpha = 1.0;
+
+            // Update & Draw Player
+            player.update(dt);
+            player.draw();
+
+            // Spawn Enemies
+            spawnEnemy(dt);
+
+            // Update & Draw Bullets
+            bullets.forEach(bullet => {
+                bullet.update();
+                bullet.draw();
+            });
+            bullets = bullets.filter(b => !b.markedForDeletion);
+
+            // Update & Draw Enemies
+            enemies.forEach(enemy => {
+                enemy.update();
+                enemy.draw();
+            });
+            enemies = enemies.filter(e => !e.markedForDeletion);
+
+            // Update & Draw Particles
+            particles.forEach(p => {
+                p.update();
+                p.draw();
+            });
+            particles = particles.filter(p => p.life > 0);
+
+            // Collision Detection
+            checkCollisions();
+
+            animationId = requestAnimationFrame(animate);
+        }
+
+        /**
+         * Input Event Listeners
+         */
+        
+        // Keyboard
+        window.addEventListener('keydown', e => {
+            if (keys.hasOwnProperty(e.key)) keys[e.key] = true;
+        });
+        window.addEventListener('keyup', e => {
+            if (keys.hasOwnProperty(e.key)) keys[e.key] = false;
+        });
+
+        // Touch
+        canvas.addEventListener('touchstart', e => {
+            e.preventDefault();
+            touchInput.active = true;
+            const touch = e.touches[0];
+            const rect = canvas.getBoundingClientRect();
+            touchInput.x = touch.clientX - rect.left;
+            touchInput.y = touch.clientY - rect.top;
+            touchInput.prevX = touchInput.x;
+            touchInput.prevY = touchInput.y;
+        }, {passive: false});
+
+        canvas.addEventListener('touchmove', e => {
+            e.preventDefault();
+            if (touchInput.active) {
+                const touch = e.touches[0];
+                const rect = canvas.getBoundingClientRect();
+                touchInput.x = touch.clientX - rect.left;
+                touchInput.y = touch.clientY - rect.top;
+            }
+        }, {passive: false});
+
+        canvas.addEventListener('touchend', e => {
+            e.preventDefault();
+            touchInput.active = false;
+        });
+
+        // UI Buttons
+        startBtn.addEventListener('click', () => {
+            startScreen.classList.add('hidden');
+            hud.classList.remove('hidden');
+            gameState = 'PLAYING';
+            initGame();
+            lastTime = performance.now();
+            animate(lastTime);
+        });
+
+        restartBtn.addEventListener('click', () => {
+            gameOverScreen.classList.add('hidden');
+            hud.classList.remove('hidden');
+            gameState = 'PLAYING';
+            initGame();
+            lastTime = performance.now();
+            animate(lastTime);
+        });
+
+        // Initial render for background
+        resizeCanvas();
+        initStars();
+        // Draw static background once before start
+        ctx.fillStyle = '#ffffff';
+        stars.forEach(star => {
+            ctx.beginPath();
+            ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
+            ctx.fill();
+        });
+
+    </script>
+</body>
+</html>

@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>堆房子小游戏</title>
+    <style>
+        /* CSS Reset and Basic Setup */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none; /* Prevent text selection */
+            -webkit-user-select: none;
+            touch-action: none; /* Prevent default touch actions like scrolling */
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #87CEEB; /* Sky blue fallback */
+        }
+
+        /* Game Container */
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(to bottom, #87CEEB 0%, #E0F7FA 100%);
+        }
+
+        /* Canvas */
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* UI Overlay Layer */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none; /* Let clicks pass through to canvas when playing */
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 20px;
+        }
+
+        /* Score Board */
+        .score-board {
+            display: flex;
+            justify-content: space-between;
+            font-size: 24px;
+            font-weight: bold;
+            color: #333;
+            text-shadow: 1px 1px 0px rgba(255,255,255,0.5);
+        }
+
+        .score-item span {
+            display: block;
+            font-size: 14px;
+            color: #555;
+            font-weight: normal;
+        }
+
+        /* Screens (Start, Game Over) */
+        .screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(5px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            pointer-events: auto; /* Enable clicks on buttons */
+            transition: opacity 0.3s ease;
+            z-index: 10;
+        }
+
+        .hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        /* Card Style */
+        .card {
+            background: white;
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+            text-align: center;
+            width: 80%;
+            max-width: 320px;
+            animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes popIn {
+            from { transform: scale(0.8); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 28px;
+        }
+
+        p {
+            color: #666;
+            margin-bottom: 20px;
+            line-height: 1.5;
+        }
+
+        .final-score {
+            font-size: 48px;
+            font-weight: bold;
+            color: #FF6B6B;
+            margin: 10px 0;
+        }
+
+        /* Buttons */
+        .btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none;
+            padding: 15px 40px;
+            color: white;
+            font-size: 18px;
+            font-weight: bold;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(118, 75, 162, 0.4);
+            transition: transform 0.1s, box-shadow 0.1s;
+            outline: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .btn:active {
+            transform: scale(0.95);
+            box-shadow: 0 2px 8px rgba(118, 75, 162, 0.3);
+        }
+
+        /* Instructions overlay during game */
+        #tutorial-hint {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: rgba(0,0,0,0.5);
+            font-size: 20px;
+            font-weight: bold;
+            pointer-events: none;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 0.3; }
+            50% { opacity: 0.8; }
+            100% { opacity: 0.3; }
+        }
+
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+        
+        <!-- UI Layer -->
+        <div id="ui-layer">
+            <div class="score-board">
+                <div class="score-item">
+                    <span>得分</span>
+                    <div id="scoreDisplay">0</div>
+                </div>
+                <div class="score-item" style="text-align: right;">
+                    <span>最高分</span>
+                    <div id="highScoreDisplay">0</div>
+                </div>
+            </div>
+            
+            <div id="tutorial-hint" class="hidden">点击屏幕放置</div>
+        </div>
+
+        <!-- Start Screen -->
+        <div id="startScreen" class="screen">
+            <div class="card">
+                <h1>堆房子</h1>
+                <p>点击屏幕让方块下落。<br>尽可能堆得更高！<br>对齐得越完美，分数越高。</p>
+                <button class="btn" id="startBtn">开始游戏</button>
+            </div>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="gameOverScreen" class="screen hidden">
+            <div class="card">
+                <h1>游戏结束</h1>
+                <p>房子倒塌了！</p>
+                <div class="final-score" id="finalScoreDisplay">0</div>
+                <button class="btn" id="restartBtn">再玩一次</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * Game Constants & Configuration
+         */
+        const CONFIG = {
+            blockHeight: 40,
+            initialBlockWidth: 200,
+            initialSpeed: 4,
+            speedIncrement: 0.2,
+            maxSpeed: 12,
+            dropSpeed: 15,
+            colors: ['#FF6B6B', '#4ECDC4', '#45B7D1', '#FFA07A', '#98D8C8', '#F7DC6F', '#BB8FCE'],
+            cameraSmoothness: 0.1
+        };
+
+        /**
+         * Game State Management
+         */
+        const state = {
+            mode: 'MENU', // MENU, PLAYING, DROPPING, GAMEOVER
+            score: 0,
+            highScore: 0,
+            blocks: [], // Stacked blocks
+            debris: [], // Falling cut-off pieces
+            currentBlock: null,
+            cameraY: 0,
+            targetCameraY: 0,
+            width: 0,
+            height: 0,
+            direction: 1, // 1 for right, -1 for left
+            speed: CONFIG.initialSpeed
+        };
+
+        // DOM Elements
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('scoreDisplay');
+        const highScoreEl = document.getElementById('highScoreDisplay');
+        const finalScoreEl = document.getElementById('finalScoreDisplay');
+        const startScreen = document.getElementById('startScreen');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const startBtn = document.getElementById('startBtn');
+        const restartBtn = document.getElementById('restartBtn');
+        const tutorialHint = document.getElementById('tutorial-hint');
+
+        /**
+         * Initialization
+         */
+        function init() {
+            resize();
+            window.addEventListener('resize', resize);
+            
+            // Load high score
+            const savedScore = localStorage.getItem('stackHouseHighScore');
+            if (savedScore) {
+                state.highScore = parseInt(savedScore, 10);
+                highScoreEl.textContent = state.highScore;
+            }
+
+            // Input handlers
+            canvas.addEventListener('mousedown', handleInput);
+            canvas.addEventListener('touchstart', (e) => {
+                e.preventDefault(); // Prevent scrolling
+                handleInput();
+            }, { passive: false });
+
+            startBtn.addEventListener('click', startGame);
+            restartBtn.addEventListener('click', startGame);
+
+            // Start the render loop
+            requestAnimationFrame(loop);
+        }
+
+        function resize() {
+            state.width = window.innerWidth;
+            state.height = window.innerHeight;
+            canvas.width = state.width;
+            canvas.height = state.height;
+        }
+
+        function startGame() {
+            // Reset state
+            state.mode = 'PLAYING';
+            state.score = 0;
+            state.blocks = [];
+            state.debris = [];
+            state.cameraY = 0;
+            state.targetCameraY = 0;
+            state.speed = CONFIG.initialSpeed;
+            state.direction = Math.random() > 0.5 ? 1 : -1;
+            
+            scoreEl.textContent = '0';
+            
+            // Hide UI
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            tutorialHint.classList.remove('hidden');
+
+            // Create base block
+            const baseBlock = {
+                x: (state.width - CONFIG.initialBlockWidth) / 2,
+                y: state.height - 100, // Position near bottom
+                width: CONFIG.initialBlockWidth,
+                height: CONFIG.blockHeight,
+                color: CONFIG.colors[0]
+            };
+            state.blocks.push(baseBlock);
+
+            // Spawn first moving block
+            spawnNextBlock();
+        }
+
+        function spawnNextBlock() {
+            const prevBlock = state.blocks[state.blocks.length - 1];
+            
+            // Randomize start position slightly to add variety
+            // But keep it reachable
+            const startX = Math.random() * (state.width - 100) + 50;
+
+            const newBlock = {
+                x: startX,
+                y: prevBlock.y - CONFIG.blockHeight, // Start visually above
+                width: prevBlock.width,
+                height: CONFIG.blockHeight,
+                color: CONFIG.colors[(state.blocks.length) % CONFIG.colors.length],
+                state: 'MOVING' // MOVING, DROPPING, LANDED
+            };
+
+            state.currentBlock = newBlock;
+            state.mode = 'PLAYING';
+        }
+
+        /**
+         * Core Game Logic
+         */
+        function handleInput() {
+            if (state.mode === 'PLAYING' && state.currentBlock) {
+                state.mode = 'DROPPING';
+                tutorialHint.classList.add('hidden');
+            }
+        }
+
+        function update() {
+            // Camera follow logic
+            if (state.blocks.length > 0) {
+                // Target camera Y is such that the top block is around 60% down the screen
+                const topBlockY = state.blocks[state.blocks.length - 1].y;
+                state.targetCameraY = state.height * 0.6 - topBlockY;
+                
+                // Smoothly interpolate camera position
+                state.cameraY += (state.targetCameraY - state.cameraY) * CONFIG.cameraSmoothness;
+            }
+
+            // Update Debris (falling cut-offs)
+            for (let i = state.debris.length - 1; i >= 0; i--) {
+                const d = state.debris[i];
+                d.y += d.vy;
+                d.vy += 0.8; // Gravity
+                d.rotation += d.rotationSpeed;
+                
+                // Remove if off screen
+                if (d.y > state.height + 100) {
+                    state.debris.splice(i, 1);
+                }
+            }
+
+            if (!state.currentBlock) return;
+
+            if (state.mode === 'PLAYING') {
+                // Move block horizontally
+                state.currentBlock.x += state.speed * state.direction;
+
+                // Bounce off walls
+                if (state.currentBlock.x + state.currentBlock.width > state.width) {
+                    state.currentBlock.x = state.width - state.currentBlock.width;
+                    state.direction = -1;
+                } else if (state.currentBlock.x < 0) {
+                    state.currentBlock.x = 0;
+                    state.direction = 1;
+                }
+            } else if (state.mode === 'DROPPING') {
+                // Drop block vertically
+                state.currentBlock.y += CONFIG.dropSpeed;
+
+                // Check for landing
+                const prevBlock = state.blocks[state.blocks.length - 1];
+                const targetY = prevBlock.y - CONFIG.blockHeight;
+
+                if (state.currentBlock.y >= targetY) {
+                    state.currentBlock.y = targetY;
+                    placeBlock();
+                }
+            }
+        }
+
+        function placeBlock() {
+            const current = state.currentBlock;
+            const prev = state.blocks[state.blocks.length - 1];
+
+            // Calculate overlap
+            const dist = current.x - prev.x;
+            const overlap = current.width - Math.abs(dist);
+
+            if (overlap > 0) {
+                // Successful placement
+                
+                // Create debris for the cut-off part
+                if (Math.abs(dist) > 0) {
+                    const debrisWidth = Math.abs(dist);
+                    const debrisX = dist > 0 ? current.x : current.x + current.width - debrisWidth; // Left side cut or right side cut
+                    
+                    state.debris.push({
+                        x: debrisX,
+                        y: current.y,
+                        width: debrisWidth,
+                        height: current.height,
+                        color: current.color,
+                        vy: 0,
+                        rotation: 0,
+                        rotationSpeed: (Math.random() - 0.5) * 0.2
+                    });
+                }
+
+                // Trim the current block
+                current.width = overlap;
+                current.x = dist > 0 ? current.x : prev.x; // Align to the correct side
+
+                // Add to stack
+                state.blocks.push(current);
+                state.score++;
+                scoreEl.textContent = state.score;
+
+                // Increase difficulty
+                if (state.speed < CONFIG.maxSpeed) {
+                    state.speed += CONFIG.speedIncrement;
+                }
+
+                // Update High Score
+                if (state.score > state.highScore) {
+                    state.highScore = state.score;
+                    highScoreEl.textContent = state.highScore;
+                    localStorage.setItem('stackHouseHighScore', state.highScore);
+                }
+
+                // Spawn next
+                spawnNextBlock();
+
+            } else {
+                // Missed completely
+                gameOver();
+            }
+        }
+
+        function gameOver() {
+            state.mode = 'GAMEOVER';
+            
+            // Make the missed block fall off screen
+            state.debris.push({
+                x: state.currentBlock.x,
+                y: state.currentBlock.y,
+                width: state.currentBlock.width,
+                height: state.currentBlock.height,
+                color: state.currentBlock.color,
+                vy: 2,
+                rotation: 0,
+                rotationSpeed: 0.1
+            });
+            
+            state.currentBlock = null;
+
+            // Show Game Over UI after a short delay
+            setTimeout(() => {
+                finalScoreEl.textContent = state.score;
+                gameOverScreen.classList.remove('hidden');
+            }, 800);
+        }
+
+        /**
+         * Rendering
+         */
+        function draw() {
+            // Clear canvas
+            ctx.clearRect(0, 0, state.width, state.height);
+
+            ctx.save();
+            // Apply camera transform
+            ctx.translate(0, state.cameraY);
+
+            // Draw stacked blocks
+            state.blocks.forEach(block => {
+                drawBlock(block);
+            });
+
+            // Draw current block
+            if (state.currentBlock) {
+                drawBlock(state.currentBlock);
+            }
+
+            // Draw debris
+            state.debris.forEach(d => {
+                ctx.save();
+                ctx.translate(d.x + d.width/2, d.y + d.height/2);
+                ctx.rotate(d.rotation);
+                ctx.fillStyle = d.color;
+                ctx.fillRect(-d.width/2, -d.height/2, d.width, d.height);
+                ctx.restore();
+            });
+
+            ctx.restore();
+        }
+
+        function drawBlock(block) {
+            ctx.fillStyle = block.color;
+            // Add simple 3D effect / border
+            ctx.fillRect(block.x, block.y, block.width, block.height);
+            
+            // Lighter top border
+            ctx.fillStyle = 'rgba(255,255,255,0.3)';
+            ctx.fillRect(block.x, block.y, block.width, 4);
+
+            // Darker side/bottom border
+            ctx.fillStyle = 'rgba(0,0,0,0.1)';
+            ctx.fillRect(block.x, block.y + block.height - 4, block.width, 4);
+        }
+
+        /**
+         * Main Loop
+         */
+        function loop() {
+            update();
+            draw();
+            requestAnimationFrame(loop);
+        }
+
+        // Boot the game
+        init();
+
+    </script>
+</body>
+</html>
