@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>小游戏合集</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:"Microsoft YaHei","PingFang SC","Helvetica Neue",Arial,sans-serif;background:linear-gradient(135deg,#1a1a2e 0%,#16213e 50%,#0f3460 100%);min-height:100vh;color:#e0e0e0;padding:20px}
+.header{text-align:center;margin-bottom:30px;padding-top:20px}
+.header h1{font-size:42px;font-weight:800;background:linear-gradient(90deg,#00dbde,#fc00ff,#00dbde);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;animation:shine 3s linear infinite;margin-bottom:8px}
+@keyframes shine{to{background-position:200% center}}
+.header p{color:#8892b0;font-size:15px}
+.search-bar{max-width:500px;margin:0 auto 30px;position:relative}
+.search-bar input{width:100%;padding:12px 20px 12px 45px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);border-radius:12px;color:#fff;font-size:15px;outline:none;transition:border-color .3s}
+.search-bar input:focus{border-color:#00dbde}
+.search-bar input::placeholder{color:#5c6370}
+.search-bar .icon{position:absolute;left:15px;top:50%;transform:translateY(-50%);font-size:18px;color:#5c6370}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:18px;max-width:1400px;margin:0 auto;padding-bottom:40px}
+.card{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:24px 16px;text-align:center;cursor:pointer;transition:all .3s cubic-bezier(.4,0,.2,1);position:relative;overflow:hidden}
+.card::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,#00dbde,#fc00ff);transform:scaleX(0);transition:transform .3s}
+.card:hover{transform:translateY(-6px);background:rgba(255,255,255,.12);border-color:rgba(0,219,222,.4);box-shadow:0 10px 30px rgba(0,219,222,.15)}
+.card:hover::before{transform:scaleX(1)}
+.card .emoji{font-size:42px;margin-bottom:12px;display:block}
+.card .name{font-size:16px;font-weight:600;color:#e0e0e0}
+.card .cat{font-size:11px;color:#5c6370;margin-top:6px;text-transform:uppercase;letter-spacing:1px}
+.footer{text-align:center;padding:20px;color:#5c6370;font-size:13px}
+.empty{text-align:center;padding:40px;color:#5c6370;font-size:16px;display:none}
+</style>
+</head>
+<body>
+<div class="header">
+<h1>🎮 小游戏合集</h1>
+<p>29 款经典网页小游戏与实用工具 · 双击即可畅玩 · 完全离线运行</p>
+</div>
+<div class="search-bar">
+<span class="icon">🔍</span>
+<input type="text" id="search" placeholder="搜索游戏..." autocomplete="off">
+</div>
+<div class="grid" id="grid"></div>
+<div class="empty" id="empty">没有找到匹配的游戏 😅</div>
+<div class="footer">按 ESC 返回菜单 · 共 29 款游戏</div>
+<script>
+const games=[
+{f:"2048.html",n:"2048",e:"🔢",c:"益智"},
+{f:"五子琪.html",n:"五子棋",e:"⚫",c:"棋类"},
+{f:"亲戚称呼大挑战.html",n:"亲戚称呼大挑战",e:"👨‍👩‍👧‍👦",c:"知识"},
+{f:"俄罗斯方块.html",n:"俄罗斯方块",e:"🟦",c:"经典"},
+{f:"切水果大作战.html",n:"切水果大作战",e:"🍉",c:"动作"},
+{f:"吃金币大冒险.html",n:"吃金币大冒险",e:"🪙",c:"冒险"},
+{f:"吃金币大冒险优化版.html",n:"吃金币大冒险",e:"🪙",c:"冒险·优化版"},
+{f:"吃金币大冒险改版.html",n:"吃金币大冒险",e:"🪙",c:"冒险·改版"},
+{f:"堆木头.html",n:"堆木头",e:"🪵",c:"休闲"},
+{f:"恐龙快跑.html",n:"恐龙快跑",e:"🦖",c:"动作"},
+{f:"扫雷.html",n:"扫雷",e:"💣",c:"益智"},
+{f:"找小鸡大作战.html",n:"找小鸡大作战",e:"🐤",c:"休闲"},
+{f:"抛硬币.html",n:"抛硬币",e:"🪙",c:"休闲"},
+{f:"接水果.html",n:"接水果",e:"🍎",c:"动作"},
+{f:"推箱子.html",n:"推箱子",e:"📦",c:"益智"},
+{f:"摇色子.html",n:"摇色子",e:"🎲",c:"休闲"},
+{f:"数字英文拼写挑战.html",n:"数字英文拼写",e:"🔤",c:"知识"},
+{f:"星际战机.html",n:"星际战机",e:"🚀",c:"射击"},
+{f:"每日运势.html",n:"每日运势",e:"🔮",c:"趣味"},
+{f:"猜数字游戏.html",n:"猜数字",e:"🤔",c:"益智"},
+{f:"疯狂的鸽子小游戏.html",n:"疯狂的鸽子",e:"🕊️",c:"休闲"},
+{f:"石头剪刀布.html",n:"石头剪刀布",e:"✊",c:"休闲"},
+{f:"祝福语大挑战.html",n:"祝福语大挑战",e:"🎊",c:"知识"},
+{f:"繁体字辨别小游戏.html",n:"繁体字辨别",e:"📝",c:"知识"},
+{f:"贪吃蛇小游戏.html",n:"贪吃蛇",e:"🐍",c:"经典"},
+{f:"跳房子游戏.html",n:"跳房子",e:"🦘",c:"休闲"},
+{f:"迷宫大冒险.html",n:"迷宫大冒险",e:"🌀",c:"益智"},
+{f:"生辰钟.html",n:"生辰钟",e:"🎂",c:"工具"},
+{f:"闹钟.html",n:"闹钟",e:"⏰",c:"工具"}
+];
+const grid=document.getElementById("grid");
+const empty=document.getElementById("empty");
+function render(list){grid.innerHTML="";if(!list.length){empty.style.display="block";return}empty.style.display="none";list.forEach(g=>{const d=document.createElement("div");d.className="card";d.innerHTML=`<span class="emoji">${g.e}</span><div class="name">${g.n}</div><div class="cat">${g.c}</div>`;d.onclick=()=>location.href="games/"+g.f;grid.appendChild(d)})}
+render(games);
+document.getElementById("search").addEventListener("input",e=>{const q=e.target.value.toLowerCase();render(games.filter(g=>g.n.toLowerCase().includes(q)||g.c.toLowerCase().includes(q)))});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&location.pathname.includes("/games/"))location.href="../index.html"});
+</script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+/*!
+ * Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com
+ * License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License)
+ *
+ * 精简版：仅保留图标基类的布局与外观控制。
+ * 图标本体由 fa-subset.js 以内联 SVG 注入（替代完整版 1.5MB 的 fontawesome-all.min.js）。
+ */
+.fa,.fa-brands,.fa-classic,.fa-regular,.fa-solid,.fab,.far,.fas{
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
+  display:var(--fa-display,inline-block);
+  font-style:normal;
+  font-variant:normal;
+  line-height:1;
+  text-align:center;
+  text-rendering:auto;
+  width:var(--fa-width,1.25em);
+  speak:none;
+}
+.fa-fw,.fa-width-fixed{--fa-width:1.25em}
+.fa-width-auto{--fa-width:auto}
+.fa-ul{list-style-type:none;margin-left:2.5em;padding-left:0}
+.fa-ul>li{position:relative}
+.fa-li{left:-2.25em;position:absolute;text-align:center;width:2.25em;line-height:inherit}
+.fa-border{background-color:currentColor;border:0.08em solid currentColor;border-radius:var(--fa-border-radius,0.1em);display:inline-block;height:1.25em;line-height:1.25em;padding:0.08em;width:1.25em}
+.fa-pull-left{float:left;margin-right:var(--fa-margin-right,0.3em);margin-top:var(--fa-margin-top,0.15em)}
+.fa-pull-right{float:right;margin-left:var(--fa-margin-left,0.3em);margin-top:var(--fa-margin-top,0.15em)}
+.fa-beat{animation:fa-beat 1s infinite}
+@keyframes fa-beat{0%,100%{transform:scale(1)}10%{transform:scale(1.1)}20%{transform:scale(0.9)}}
+.fa-fade{animation:fa-fade 1s infinite}
+@keyframes fa-fade{0%{opacity:0.4}50%{opacity:1}100%{opacity:0.4}}
+.fa-bounce{animation:fa-bounce 1s infinite}
+@keyframes fa-bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-0.25em)}}
+.fa-shake{animation:fa-shake 1s infinite}
+@keyframes fa-shake{0%,100%{transform:translateX(0)}25%{transform:translateX(0.125em)}75%{transform:translateX(-0.125em)}}
+.fa-spin{animation:fa-spin 2s infinite linear}
+@keyframes fa-spin{0%{transform:rotate(0)}100%{transform:rotate(360deg)}}
+.fa-spin-reverse{animation:fa-spin-reverse 2s infinite linear}
+@keyframes fa-spin-reverse{0%{transform:rotate(0)}100%{transform:rotate(-360deg)}}
+.fa-pulse{animation:fa-pulse 1s infinite}
+@keyframes fa-pulse{0%{opacity:1}50%{opacity:.4}100%{opacity:1}}
+.fa-rotate-by{transform:rotate(var(--fa-rotate-angle,0))}
+.fa-stack{display:inline-block;height:2em;position:relative;width:2.5em}
+.fa-stack-1x,.fa-stack-2x{bottom:0;left:0;margin:auto;position:absolute;right:0;top:0}

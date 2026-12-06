@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>生辰钟 AgeClock</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    font-family: "Microsoft YaHei", "Microsoft YaHei UI", "Segoe UI", Tahoma, sans-serif;
+    background: #d9d9d9; color: #000;
+    -webkit-font-smoothing: antialiased; user-select: none;
+  }
+  #desk { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .window {
+    width: 602px; border: 1px solid #7a7a7a;
+    box-shadow: 0 10px 40px rgba(0,0,0,.28); background: #F5F5F5;
+  }
+  .titlebar {
+    height: 30px; display: flex; align-items: center; padding-left: 8px;
+    background: linear-gradient(#ffffff,#f0f0f0); border-bottom: 1px solid #d0d0d0;
+    font-size: 12px; font-weight: 600;
+  }
+  .titlebar .ico { margin-right: 6px; font-size: 12px; }
+  .titlebar .title { flex: 1; }
+  .winbtns { display: flex; height: 100%; }
+  .winbtn { width: 42px; height: 100%; border: 0; background: transparent; font-size: 13px; color: #333; cursor: default; display: flex; align-items: center; justify-content: center; }
+  .winbtn:hover { background: #e5e5e5; }
+  .winbtn.close:hover { background: #c42b1c; color: #fff; }
+
+  /* 客户区 600 x 358，绝对定位复刻原程序 place() 布局 */
+  .client { width: 600px; height: 358px; position: relative; background: #F5F5F5; overflow: hidden; }
+
+  .cap { position: absolute; font-family: "Microsoft YaHei", sans-serif; font-size: 13px; background: #F5F5F5; }
+  .lbl-cap { left: 20px; top: 10px; }
+  .lbl-days-cap { left: 20px; top: 98px; }
+  .lbl-next-cap { left: 320px; top: 98px; }
+
+  .display {
+    position: absolute; background: #1a1a1a; color: white;
+    border: 2px solid; border-color: #7a7a7a #ffffff #ffffff #7a7a7a;
+    display: flex; align-items: center; justify-content: center;
+    font-family: Consolas, "Courier New", monospace; white-space: nowrap;
+  }
+  #lblAge { left: 20px; top: 34px; width: 560px; height: 52px; font-size: 28px; font-weight: bold; }
+  #lblDays { left: 20px; top: 122px; width: 280px; height: 32px; font-size: 16px; }
+  #lblNext { left: 320px; top: 122px; width: 260px; height: 32px; font-size: 16px; }
+
+  .groupbox {
+    position: absolute; left: 20px; top: 168px; width: 560px; height: 142px;
+    border: 1px solid #9a9a9a; background: #F5F5F5; box-shadow: inset 1px 1px 0 #d8d8d8;
+  }
+  .groupbox .legend {
+    position: absolute; top: -9px; left: 8px; background: #F5F5F5; padding: 0 5px;
+    font-family: "Microsoft YaHei", sans-serif; font-size: 13px; font-weight: bold; color: #333333;
+  }
+  .grp-label { position: absolute; font-family: "Microsoft YaHei", sans-serif; font-size: 13px; background: #F5F5F5; }
+  .grp-label.birth { left: 21px; top: 21px; }
+  .grp-label.y { left: 157px; top: 21px; }
+  .grp-label.m { left: 229px; top: 21px; }
+  .grp-label.d { left: 301px; top: 21px; }
+  .grp-info {
+    position: absolute; left: 21px; top: 60px; width: 518px;
+    font-family: "Microsoft YaHei", sans-serif; font-size: 11px;
+    color: #777777; line-height: 1.5; text-align: left; background: #F5F5F5;
+  }
+  input.date {
+    position: absolute; height: 26px; border: 1px solid #7a7a7a; background: #fff;
+    font-family: "Microsoft YaHei", sans-serif; font-size: 14px; text-align: center;
+    padding: 0 2px; outline: none; top: 19px;
+  }
+  input.date:focus { border-color: #0078d7; }
+  #edtY { left: 81px; width: 72px; }
+  #edtM { left: 179px; width: 46px; }
+  #edtD { left: 251px; width: 46px; }
+  button.tkbtn {
+    position: absolute; top: 17px; height: 28px;
+    font-family: "Microsoft YaHei", sans-serif; font-size: 13px; background: #f0f0f0;
+    border: 1px solid #adadad; border-radius: 2px; cursor: default;
+  }
+  button.tkbtn:hover { background: #e5f1fb; border-color: #0078d7; }
+  button.tkbtn:active { background: #cce4f7; }
+  #btnSave { left: 339px; width: 64px; }
+  #btnTest { left: 413px; width: 74px; }
+
+  #status {
+    position: absolute; left: 20px; top: 318px; width: 560px;
+    font-family: "Microsoft YaHei", sans-serif; font-size: 12px;
+    color: #555555; text-align: left; background: #F5F5F5;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+</style>
+</head>
+<body>
+<div id="desk">
+  <div class="window">
+    <div class="titlebar">
+      <span class="ico">🎂</span><span class="title">生辰钟 AgeClock</span>
+      <div class="winbtns">
+        <button class="winbtn" title="最小化" disabled>──</button>
+        <button class="winbtn" title="最大化" disabled>□</button>
+        <button class="winbtn close" title="关闭" id="winClose">×</button>
+      </div>
+    </div>
+    <div class="client">
+      <div class="cap lbl-cap">当前年龄（岁）</div>
+      <div class="display" id="lblAge">--.------------</div>
+
+      <div class="cap lbl-days-cap">已度过天数（含今天已过时间）</div>
+      <div class="cap lbl-next-cap">距下一个生日</div>
+      <div class="display" id="lblDays">-- 天</div>
+      <div class="display" id="lblNext">-- 天</div>
+
+      <div class="groupbox">
+        <span class="legend">出生日期设置（公历）</span>
+        <div class="grp-label birth">出生日期</div>
+        <input class="date" id="edtY" type="text" inputmode="numeric" maxlength="4" autocomplete="off">
+        <div class="grp-label y">年</div>
+        <input class="date" id="edtM" type="text" inputmode="numeric" maxlength="2" autocomplete="off">
+        <div class="grp-label m">月</div>
+        <input class="date" id="edtD" type="text" inputmode="numeric" maxlength="2" autocomplete="off">
+        <div class="grp-label d">日</div>
+        <button class="tkbtn" id="btnSave">保存</button>
+        <button class="tkbtn" id="btnTest">试听祝福</button>
+        <div class="grp-info">闰年规则：能被 4 整除但不能被 100 整除，或能被 400 整除。<br>2 月 29 日生日在非闰年按 3 月 1 日计算；生日当天 0 点自动播放祝福旋律。</div>
+      </div>
+
+      <div id="status"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var INI_KEY = "age_clock_birthday_v1";
+
+  // ---------- 日期与数值工具 ----------
+  function $(id) { return document.getElementById(id); }
+  function isLeap(year) { return (year % 4 === 0 && year % 100 !== 0) || (year % 400 === 0); }
+  function daysInMonth(year, month) {
+    var days = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    if (month < 1 || month > 12) return 0;
+    if (month === 2 && isLeap(year)) return 29;
+    return days[month - 1];
+  }
+  // 公历日期 -> 序列日（1970-01-01 = 0），Howard Hinnant 算法
+  function daysFromCivil(y, m, d) {
+    y -= (m <= 2) ? 1 : 0;
+    var era = Math.floor((y >= 0 ? y : y - 399) / 400);
+    var yoe = y - era * 400;
+    var doy = Math.floor((153 * (m + (m > 2 ? -3 : 9)) + 2) / 5) + d - 1;
+    var doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+    return era * 146097 + doe - 719468;
+  }
+  // 某年中 (month, day) 周年纪念日的序列日。2/29 在非闰年取 3/1
+  function annivDay(y, m, d) {
+    if (m === 2 && d === 29 && !isLeap(y)) { m = 3; d = 1; }
+    return daysFromCivil(y, m, d);
+  }
+  function serialNow() {
+    var now = new Date();
+    var d = daysFromCivil(now.getFullYear(), now.getMonth() + 1, now.getDate());
+    var frac = (now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds() + now.getMilliseconds() / 1000) / 86400.0;
+    return d + frac;
+  }
+  function fmtAge(age) {
+    if (age < 0) return "--.------------";
+    var ip = Math.floor(age);
+    var fp = Math.floor((age - ip) * 1000000000000.0 + 0.5);
+    if (fp >= 1000000000000) { fp -= 1000000000000; ip += 1; }
+    return ip + "." + String(fp).padStart(12, "0");
+  }
+  function validateBirthday(y, m, d, curYear) {
+    if (y < 1900 || y > curYear) return [false, "年份无效：请输入 1900 ~ " + curYear + " 之间的年份"];
+    if (m < 1 || m > 12) return [false, "月份无效：请输入 1 ~ 12"];
+    var maxD = daysInMonth(y, m);
+    if (d < 1 || d > maxD) {
+      var extra = "";
+      if (m === 2) extra = isLeap(y) ? "（闰年）" : "（平年）";
+      return [false, "日期无效：" + y + "年" + m + "月只有 " + maxD + " 天" + extra];
+    }
+    return [true, ""];
+  }
+
+  // ---------- 生日祝福旋律（WebAudio 合成，替代内嵌 WAV） ----------
+  var MELODY = [
+    [392.0,0.75],[392.0,0.25],[440.0,1],[392.0,1],[523.25,1],[493.88,2],
+    [392.0,0.75],[392.0,0.25],[440.0,1],[392.0,1],[587.33,1],[523.25,2],
+    [392.0,0.75],[392.0,0.25],[783.99,1],[659.25,1],[523.25,1],[493.88,1],[440.0,2],
+    [698.46,0.75],[698.46,0.25],[659.25,1],[523.25,1],[587.33,1],[523.25,2.5]
+  ];
+  var audioCtx = null;
+  function ensureAudio() {
+    if (!audioCtx) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+    return audioCtx;
+  }
+  function playBlessing() {
+    var ac = ensureAudio();
+    if (!ac) return;
+    var t = ac.currentTime + 0.05;
+    MELODY.forEach(function (note) {
+      var freq = note[0], dur = note[1] * 0.36;
+      var osc = ac.createOscillator(), gain = ac.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.16, t + 0.02);
+      gain.gain.setValueAtTime(0.16, t + dur * 0.82);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(gain); gain.connect(ac.destination);
+      osc.start(t); osc.stop(t + dur + 0.02);
+      t += dur;
+    });
+  }
+
+  // ---------- 状态（替代 age_clock.ini，用 localStorage 持久化） ----------
+  var hasBirth = false;
+  var by = 2000, bm = 1, bd = 1;
+  var birthDay = 0;
+  var lastIntAge = 0;
+  var soundArmed = false;
+
+  function loadIni() {
+    try {
+      var raw = localStorage.getItem(INI_KEY);
+      if (!raw) return null;
+      var o = JSON.parse(raw);
+      if (!o || !o.year || !o.month || !o.day) return null;
+      return [Number(o.year), Number(o.month), Number(o.day)];
+    } catch (e) { return null; }
+  }
+  function saveIni(y, m, d) {
+    try { localStorage.setItem(INI_KEY, JSON.stringify({ year: y, month: m, day: d })); } catch (e) {}
+  }
+  function setStatus(msg, isError) {
+    var el = $("status");
+    el.textContent = msg;
+    el.style.color = isError ? "#C81E1E" : "#00823C";
+  }
+
+  // ---------- 显示更新 ----------
+  function updateDisplay(allowSound) {
+    if (!hasBirth) {
+      $("lblAge").textContent = "--.------------";
+      $("lblDays").textContent = "-- 天";
+      $("lblNext").textContent = "-- 天";
+      return;
+    }
+    var now = new Date();
+    var nowD = serialNow();
+    var y = now.getFullYear();
+    var lastA = annivDay(y, bm, bd);
+    if (lastA > nowD) { y -= 1; lastA = annivDay(y, bm, bd); }
+    var nextA = annivDay(y + 1, bm, bd);
+
+    var intAge = y - by;
+    var frac = (nextA !== lastA) ? (nowD - lastA) / (nextA - lastA) : 0;
+    if (frac < 0) frac = 0;
+    if (frac >= 1) frac = 0.999999999999999;
+
+    $("lblAge").textContent = fmtAge(intAge + frac);
+    $("lblDays").textContent = (nowD - birthDay).toFixed(1) + " 天";
+    $("lblNext").textContent = (nextA - nowD).toFixed(1) + " 天";
+
+    if (soundArmed && allowSound && intAge > lastIntAge) {
+      playBlessing();
+      setStatus("生日快乐！Happy Birthday！又长大了一岁～", false);
+    }
+    lastIntAge = intAge;
+    soundArmed = true;
+  }
+  function tick() {
+    updateDisplay(true);
+    setTimeout(tick, 1000);
+  }
+
+  // ---------- 交互 ----------
+  function digitsOnly(el) {
+    el.addEventListener("input", function () {
+      var pos = el.selectionStart;
+      var clean = el.value.replace(/\D/g, "");
+      if (clean !== el.value) {
+        el.value = clean;
+        try { el.setSelectionRange(pos - 1, pos - 1); } catch (e) {}
+      }
+    });
+  }
+  ["edtY", "edtM", "edtD"].forEach(function (id) { digitsOnly($(id)); });
+
+  $("btnSave").addEventListener("click", function () {
+    var y, m, d;
+    var sy = $("edtY").value.trim(), sm = $("edtM").value.trim(), sd = $("edtD").value.trim();
+    if (!sy || !sm || !sd) { setStatus("输入有误：年/月/日都必须是数字", true); return; }
+    y = parseInt(sy, 10); m = parseInt(sm, 10); d = parseInt(sd, 10);
+    if (isNaN(y) || isNaN(m) || isNaN(d)) { setStatus("输入有误：年/月/日都必须是数字", true); return; }
+
+    var curYear = new Date().getFullYear();
+    var res = validateBirthday(y, m, d, curYear);
+    if (!res[0]) { setStatus(res[1], true); return; }
+
+    var sd0 = daysFromCivil(y, m, d);
+    var nowDate = new Date();
+    var today = daysFromCivil(nowDate.getFullYear(), nowDate.getMonth() + 1, nowDate.getDate());
+    if (sd0 > today) { setStatus("出生日期不能晚于今天", true); return; }
+
+    by = y; bm = m; bd = d; birthDay = sd0;
+    hasBirth = true;
+    soundArmed = false;
+    saveIni(y, m, d);
+    updateDisplay(false);
+    setStatus("出生日期已保存，计时开始", false);
+    ensureAudio();
+  });
+
+  $("btnTest").addEventListener("click", function () {
+    playBlessing();
+    setStatus("正在试听祝福旋律……", false);
+  });
+
+  $("winClose").addEventListener("click", function () {
+    document.body.innerHTML = '<div style="width:100%;height:100vh;display:flex;align-items:center;justify-content:center;font-family:Microsoft YaHei;color:#666;background:#d9d9d9">生辰钟已关闭。刷新页面可重新打开。</div>';
+  });
+
+  // ---------- 初始化 ----------
+  (function init() {
+    var loaded = loadIni();
+    if (loaded) {
+      by = loaded[0]; bm = loaded[1]; bd = loaded[2];
+      birthDay = daysFromCivil(by, bm, bd);
+      hasBirth = true;
+      $("edtY").value = String(by);
+      $("edtM").value = String(bm);
+      $("edtD").value = String(bd);
+      setStatus("已加载上次保存的出生日期", false);
+    }
+    updateDisplay(false);
+    tick();
+  })();
+})();
+</script>
+<style id="_backBtnStyle">#_backMenu{position:fixed;top:8px;right:8px;z-index:2147483647;background:rgba(30,30,30,.82);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:8px;padding:6px 14px;cursor:pointer;font-size:13px;font-family:system-ui,sans-serif;line-height:1.4;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);transition:background .2s;user-select:none}#_backMenu:hover{background:rgba(0,0,0,.95)}</style><button onclick='location.href="../index.html"' id="_backMenu">← 返回菜单</button></body>
+</html>

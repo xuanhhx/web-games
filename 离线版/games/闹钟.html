@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>闹钟</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", Tahoma, sans-serif;
+    background: #d9d9d9;
+    color: #000;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+  #desk {
+    min-height: 100%; display: flex; align-items: center; justify-content: center;
+    padding: 24px;
+  }
+  /* 模拟桌面应用窗口 */
+  .window {
+    width: 680px; height: 560px; min-width: 640px; min-height: 520px;
+    background: #f0f0f0;
+    border: 1px solid #7a7a7a;
+    box-shadow: 0 10px 40px rgba(0,0,0,.28);
+    display: flex; flex-direction: column;
+    position: relative;
+  }
+  .titlebar {
+    height: 30px; flex: 0 0 30px;
+    background: linear-gradient(#ffffff, #f0f0f0);
+    border-bottom: 1px solid #d0d0d0;
+    display: flex; align-items: center; padding-left: 8px;
+    font-size: 12px; font-weight: 600;
+  }
+  .titlebar .ico {
+    width: 16px; height: 16px; margin-right: 6px;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 12px;
+  }
+  .titlebar .title { flex: 1; }
+  .winbtns { display: flex; height: 100%; }
+  .winbtn {
+    width: 42px; height: 100%; border: 0; background: transparent;
+    font-size: 13px; color: #333; cursor: default;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .winbtn:hover { background: #e5e5e5; }
+  .winbtn.close:hover { background: #c42b1c; color: #fff; }
+  .client { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 8px 0; }
+
+  /* Notebook 标签页 */
+  .tabs { flex: 0 0 auto; display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid #bcbcbc; }
+  .tab {
+    padding: 5px 12px 6px; font-size: 12px; color: #262626;
+    background: #e6e6e6; border: 1px solid #bcbcbc; border-bottom: none;
+    border-radius: 2px 2px 0 0; cursor: default; position: relative; top: 1px;
+    white-space: nowrap;
+  }
+  .tab.active { background: #f0f0f0; font-weight: 600; border-bottom: 1px solid #f0f0f0; }
+  .tabpanel { display: none; background: #f0f0f0; padding: 12px 6px 8px; border: 1px solid #bcbcbc; border-top: none; }
+  .tabpanel.active { display: block; }
+
+  .formrow { display: flex; align-items: center; flex-wrap: nowrap; gap: 4px; }
+  .field-label { font-size: 12px; white-space: nowrap; }
+  input.txt, input.spin {
+    font-family: inherit; font-size: 12px; color: #000;
+    background: #fff; border: 1px solid #7a7a7a; border-radius: 0;
+    height: 23px; padding: 1px 4px; outline: none;
+  }
+  input.txt:focus, input.spin:focus { border-color: #0078d7; }
+  input.txt { width: 150px; }
+  input.al-txt { width: 128px; }
+  input.spin { padding-right: 2px; }
+  input.spin::-webkit-inner-spin-button { opacity: 1; }
+  .unit { font-size: 12px; margin-left: 2px; white-space: nowrap; }
+  .spingroup { display: flex; align-items: center; gap: 2px; }
+
+  button.btn {
+    font-family: inherit; font-size: 12px; color: #000;
+    background: #f0f0f0; border: 1px solid #adadad; border-radius: 2px;
+    height: 24px; padding: 0 10px; cursor: default; white-space: nowrap;
+  }
+  button.btn:hover { background: #e5f1fb; border-color: #0078d7; }
+  button.btn:active { background: #cce4f7; }
+  button.btn:focus { outline: 1px dotted #0078d7; outline-offset: -4px; }
+
+  /* 任务列表 */
+  .groupbox {
+    flex: 1; min-height: 0; margin-top: 8px;
+    border: 1px solid #bcbcbc; position: relative;
+    display: flex; flex-direction: column; padding: 6px 6px 4px;
+  }
+  .groupbox > legend, .groupbox > .legend {
+    position: absolute; top: -8px; left: 8px; background: #f0f0f0;
+    padding: 0 4px; font-size: 12px;
+  }
+  .treewrap { flex: 1; min-height: 0; display: flex; margin-top: 6px; border: 1px solid #d0d0d0; background: #fff; overflow: hidden; }
+  table.tree { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
+  table.tree thead th {
+    position: sticky; top: 0; z-index: 1;
+    background: #f0f0f0; border-right: 1px solid #e0e0e0; border-bottom: 1px solid #bcbcbc;
+    font-weight: normal; text-align: center; padding: 4px 2px; height: 24px;
+  }
+  table.tree td {
+    border-right: 1px solid #f0f0f0; border-bottom: 1px solid #f4f4f4;
+    padding: 4px 6px; height: 22px; text-align: center;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  table.tree td.col-title { text-align: left; }
+  table.tree tbody tr { cursor: default; }
+  table.tree tbody tr:hover { background: #f2f8fd; }
+  table.tree tbody tr.selected { background: #0078d7; color: #fff; }
+  table.tree tbody tr.selected:hover { background: #006cbe; }
+  .scroll {
+    flex: 0 0 14px; width: 14px; background: #f0f0f0; border-left: 1px solid #d0d0d0;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  .scroll .up, .scroll .down { width: 14px; height: 14px; display: flex; align-items: center; justify-content: center; font-size: 9px; color: #444; cursor: default; }
+  .scroll .up:hover, .scroll .down:hover { background: #e0e0e0; }
+  .scroll .track { flex: 1; width: 10px; background: #f0f0f0; position: relative; }
+  .scroll .thumb { position: absolute; left: 1px; width: 8px; background: #c4c4c4; border-radius: 5px; min-height: 18px; top: 0; }
+
+  .bottombar { flex: 0 0 auto; height: 34px; display: flex; align-items: center; justify-content: space-between; padding: 0 2px; }
+  .chk { display: flex; align-items: center; gap: 6px; font-size: 12px; cursor: default; }
+  .chk input { width: 14px; height: 14px; margin: 0; accent-color: #0078d7; }
+
+  /* 弹窗 */
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.18); display: none; z-index: 50; }
+  .overlay.show { display: block; }
+  .dialog {
+    position: absolute; background: #f0f0f0; border: 1px solid #7a7a7a;
+    box-shadow: 0 6px 24px rgba(0,0,0,.3); width: 320px; min-height: 150px;
+    display: flex; flex-direction: column;
+  }
+  .dialog .titlebar { background: linear-gradient(#ffffff,#f0f0f0); }
+  .dialog .body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 18px 16px 6px; }
+  .dialog .msg {
+    font-size: 14px; font-weight: 700; text-align: center; white-space: pre-line;
+    line-height: 1.5; word-break: break-all;
+  }
+  .dialog .dlgbtn { margin: 10px 0 16px; min-width: 96px; }
+  /* 消息框 */
+  .msgbox {
+    position: absolute; background: #f0f0f0; border: 1px solid #7a7a7a;
+    box-shadow: 0 6px 24px rgba(0,0,0,.3); width: 330px; min-height: 140px;
+    display: flex; flex-direction: column;
+  }
+  .msgbox .mbbody { flex: 1; display: flex; gap: 14px; padding: 18px 18px 8px; align-items: flex-start; }
+  .msgbox .mbicon { font-size: 26px; line-height: 1; }
+  .msgbox .mbtext { font-size: 12px; line-height: 1.5; white-space: pre-line; word-break: break-all; }
+  .msgbox .mbfoot { display: flex; justify-content: center; padding: 4px 0 16px; }
+  .msgbox .mbfoot button { min-width: 80px; }
+
+  .hint { font-size: 11px; color: #777; margin-top: 4px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="desk">
+  <div class="window" id="window">
+    <div class="titlebar">
+      <span class="ico">⏰</span><span class="title">闹钟</span>
+      <div class="winbtns">
+        <button class="winbtn" title="最小化" disabled>──</button>
+        <button class="winbtn" title="最大化" disabled>□</button>
+        <button class="winbtn close" title="关闭" id="winClose">×</button>
+      </div>
+    </div>
+    <div class="client">
+      <div class="tabs">
+        <div class="tab active" data-tab="cd">　添加倒计时　</div>
+        <div class="tab" data-tab="al">　添加闹钟　</div>
+      </div>
+
+      <div class="tabpanel active" id="panel-cd">
+        <div class="formrow">
+          <span class="field-label">标题:</span>
+          <input class="txt" id="cd_title" type="text" value="倒计时" maxlength="60">
+          <div class="spingroup"><input class="spin" id="cd_d" type="number" min="0" max="3650" value="0" style="width:52px"><span class="unit">天</span></div>
+          <div class="spingroup"><input class="spin" id="cd_h" type="number" min="0" max="23" value="0" style="width:40px"><span class="unit">时</span></div>
+          <div class="spingroup"><input class="spin" id="cd_m" type="number" min="0" max="59" value="10" style="width:40px"><span class="unit">分</span></div>
+          <div class="spingroup"><input class="spin" id="cd_s" type="number" min="0" max="59" value="0" style="width:40px"><span class="unit">秒</span></div>
+          <button class="btn" id="addCd" style="margin-left:10px">开始倒计时</button>
+        </div>
+        <div class="hint">设置天 / 时 / 分 / 秒后点击「开始倒计时」，任务会加入下方列表。</div>
+      </div>
+
+      <div class="tabpanel" id="panel-al">
+        <div class="formrow">
+          <span class="field-label">标题:</span>
+          <input class="txt al-txt" id="al_title" type="text" value="闹钟" maxlength="60">
+          <div class="spingroup"><input class="spin" id="al_y" type="number" style="width:56px"><span class="unit">年</span></div>
+          <div class="spingroup"><input class="spin" id="al_mo" type="number" min="1" max="12" style="width:38px"><span class="unit">月</span></div>
+          <div class="spingroup"><input class="spin" id="al_d" type="number" min="1" style="width:38px"><span class="unit">日</span></div>
+          <div class="spingroup"><input class="spin" id="al_h" type="number" min="0" max="23" style="width:38px"><span class="unit">时</span></div>
+          <div class="spingroup"><input class="spin" id="al_mi" type="number" min="0" max="59" style="width:38px"><span class="unit">分</span></div>
+          <div class="spingroup"><input class="spin" id="al_se" type="number" min="0" max="59" value="0" style="width:38px"><span class="unit">秒</span></div>
+          <button class="btn" id="addAl" style="margin-left:10px">添加闹钟</button>
+        </div>
+        <div class="hint">年 / 月变化会自动校正当月天数；目标时间必须晚于当前时间。</div>
+      </div>
+
+      <div class="groupbox">
+        <span class="legend">任务列表</span>
+        <div class="treewrap">
+          <div style="flex:1; min-width:0; overflow:auto;">
+            <table class="tree">
+              <colgroup><col style="width:70px"><col style="width:140px"><col style="width:190px"><col style="width:120px"><col style="width:70px"></colgroup>
+              <thead><tr><th>类型</th><th>标题</th><th>目标时间 / 时长</th><th>剩余时间</th><th>状态</th></tr></thead>
+              <tbody id="taskBody"></tbody>
+            </table>
+          </div>
+          <div class="scroll"><div class="up">▲</div><div class="track"><div class="thumb" id="thumb"></div></div><div class="down">▼</div></div>
+        </div>
+      </div>
+
+      <div class="bottombar">
+        <button class="btn" id="delBtn">删除选中任务</button>
+        <label class="chk"><input type="checkbox" id="autostart"><span>开机自启动</span></label>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 到时提醒弹窗 -->
+<div class="overlay" id="alertOverlay">
+  <div class="dialog" id="alertDialog">
+    <div class="titlebar"><span class="ico">⏰</span><span class="title">时间到</span><div class="winbtns"><button class="winbtn close" id="alertClose">×</button></div></div>
+    <div class="body">
+      <div class="msg" id="alertMsg"></div>
+      <button class="btn dlgbtn" id="stopSound">停止提示音</button>
+    </div>
+  </div>
+</div>
+
+<!-- 通用消息框 -->
+<div class="overlay" id="msgOverlay">
+  <div class="msgbox" id="msgBox">
+    <div class="titlebar"><span class="ico" id="mbIco">ⓘ</span><span class="title" id="mbTitle">提示</span><div class="winbtns"><button class="winbtn close" id="mbClose">×</button></div></div>
+    <div class="mbbody"><span class="mbicon" id="mbIcon">ⓘ</span><span class="mbtext" id="mbText"></span></div>
+    <div class="mbfoot"><button class="btn" id="mbOk">确定</button></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var APP_NAME = "闹钟";
+  var STORE_KEY = "my_alarm_clock_tasks_v2";
+  var AUTO_KEY = "my_alarm_clock_autostart_v2";
+
+  // ---------- 工具函数 ----------
+  function $(id) { return document.getElementById(id); }
+  function pad2(n) { return String(n).padStart(2, "0"); }
+  function daysInMonth(year, month) { return new Date(year, month, 0).getDate(); }
+  function fmtRemaining(seconds) {
+    seconds = Math.max(0, Math.floor(Number(seconds) || 0));
+    var d = Math.floor(seconds / 86400); seconds -= d * 86400;
+    var h = Math.floor(seconds / 3600);  seconds -= h * 3600;
+    var m = Math.floor(seconds / 60);    var s = seconds - m * 60;
+    if (d) return d + "天 " + pad2(h) + ":" + pad2(m) + ":" + pad2(s);
+    return pad2(h) + ":" + pad2(m) + ":" + pad2(s);
+  }
+  function fmtDateTime(ts) {
+    var d = new Date(ts * 1000);
+    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) +
+      " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
+  }
+  function uuidHex() {
+    return "xxxxxxxxxxxx4xxxyxxxxxxxxxxxxxxx".replace(/[xy]/g, function (c) {
+      var r = Math.random() * 16 | 0, v = (c === "x") ? r : (r & 0x3 | 0x8);
+      return v.toString(16);
+    });
+  }
+  function nowSec() { return Date.now() / 1000; }
+
+  // ---------- 持久化（浏览器版用 localStorage 替代 alarm_tasks.json） ----------
+  function loadTasks() {
+    try {
+      var raw = localStorage.getItem(STORE_KEY);
+      if (!raw) return [];
+      var data = JSON.parse(raw);
+      return Array.isArray(data) ? data : [];
+    } catch (e) { return []; }
+  }
+  function saveTasks() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(tasks)); } catch (e) {}
+  }
+
+  // ---------- 提示音（WebAudio 合成 880/660Hz 双音循环） ----------
+  var audioCtx = null, soundTimer = null;
+  function ensureAudio() {
+    if (!audioCtx) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+    return audioCtx;
+  }
+  function tone(freq, dur) {
+    if (!audioCtx) return;
+    var t = audioCtx.currentTime;
+    var osc = audioCtx.createOscillator();
+    var gain = audioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.22, t + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(t); osc.stop(t + dur + 0.02);
+  }
+  function playSoundLoop() {
+    stopSound();
+    ensureAudio();
+    tone(880, 0.18);
+    soundTimer = setInterval(function () { tone(880, 0.18); setTimeout(function () { tone(660, 0.18); }, 190); }, 430);
+  }
+  function stopSound() {
+    if (soundTimer) { clearInterval(soundTimer); soundTimer = null; }
+  }
+
+  // ---------- 消息框 ----------
+  function showMsg(title, text, kind) {
+    var icon = kind === "error" ? "✖" : (kind === "warn" ? "⚠" : "ⓘ");
+    var color = kind === "error" ? "#C81E1E" : (kind === "warn" ? "#C58A00" : "#00823C");
+    $("mbTitle").textContent = title;
+    $("mbText").textContent = text;
+    $("mbIcon").textContent = icon;
+    $("mbIco").textContent = icon;
+    $("mbIcon").style.color = color;
+    centerBox($("msgBox"));
+    $("msgOverlay").classList.add("show");
+  }
+  function hideMsg() { $("msgOverlay").classList.remove("show"); }
+
+  function centerBox(box) {
+    var win = $("window").getBoundingClientRect();
+    var w = box.offsetWidth, h = box.offsetHeight;
+    var left = Math.max(0, win.left + (win.width - w) / 2);
+    var top = Math.max(0, win.top + (win.height - h) / 2);
+    box.style.left = left + "px";
+    box.style.top = top + "px";
+  }
+
+  // ---------- 任务状态 ----------
+  var tasks = loadTasks();
+  var selectedId = null;
+
+  function rowValues(t, now) {
+    var typ, target;
+    if (t.type === "countdown") {
+      typ = "倒计时";
+      target = "时长 " + fmtRemaining(t.total);
+    } else {
+      typ = "闹钟";
+      target = t.target_str || fmtDateTime(t.target);
+    }
+    var remain = t.target - now;
+    var state = remain > 0 ? "进行中" : "已触发";
+    return [typ, t.title, target, fmtRemaining(remain), state];
+  }
+
+  function refreshList(rebuild) {
+    var now = nowSec();
+    var tbody = $("taskBody");
+    if (!rebuild) {
+      // 仅更新剩余时间/状态列，保留选中
+      var rows = tbody.querySelectorAll("tr[data-id]");
+      for (var i = 0; i < rows.length; i++) {
+        var id = rows[i].getAttribute("data-id");
+        var t = tasks.find(function (x) { return x.id === id; });
+        if (!t) continue;
+        var cells = rows[i].querySelectorAll("td");
+        cells[3].textContent = fmtRemaining(t.target - now);
+        cells[4].textContent = (t.target - now) > 0 ? "进行中" : "已触发";
+      }
+      return;
+    }
+    var had = tasks.some(function (t) { return t.id === selectedId; });
+    tbody.innerHTML = "";
+    tasks.forEach(function (t) {
+      var vals = rowValues(t, now);
+      var tr = document.createElement("tr");
+      tr.setAttribute("data-id", t.id);
+      if (had && t.id === selectedId) tr.className = "selected";
+      vals.forEach(function (v, idx) {
+        var td = document.createElement("td");
+        td.textContent = v;
+        if (idx === 1) td.className = "col-title";
+        tr.appendChild(td);
+      });
+      tr.addEventListener("click", function () {
+        selectedId = t.id;
+        Array.prototype.forEach.call(tbody.querySelectorAll("tr"), function (r) { r.classList.remove("selected"); });
+        tr.classList.add("selected");
+      });
+      tbody.appendChild(tr);
+    });
+    updateThumb();
+  }
+
+  function updateThumb() {
+    var wrap = $("taskBody").parentElement.parentElement;
+    var sc = wrap.querySelector(".scroll");
+    var thumb = $("thumb");
+    var viewH = wrap.clientHeight, contentH = $("taskBody").parentElement.scrollHeight;
+    if (contentH <= viewH + 2) { thumb.style.display = "none"; return; }
+    thumb.style.display = "block";
+    thumb.style.height = Math.max(18, viewH * viewH / contentH) + "px";
+  }
+
+  // ---------- 添加任务 ----------
+  function readInt(id) {
+    var v = $(id).value.trim();
+    if (v === "" || !/^-?\d+$/.test(v)) throw new Error("int");
+    return parseInt(v, 10);
+  }
+  function clampSpin(id, min, max) {
+    var el = $(id), v = parseInt(el.value, 10);
+    if (isNaN(v)) v = min;
+    if (v < min) v = min;
+    if (v > max) v = max;
+    el.value = v;
+  }
+
+  $("addCd").addEventListener("click", function () {
+    var d, h, m, s;
+    try { d = readInt("cd_d"); h = readInt("cd_h"); m = readInt("cd_m"); s = readInt("cd_s"); }
+    catch (e) { showMsg("输入错误", "倒计时时长必须是整数。", "warn"); return; }
+    var total = d * 86400 + h * 3600 + m * 60 + s;
+    if (total <= 0) { showMsg("输入错误", "倒计时时长必须大于 0 秒。", "warn"); return; }
+    var title = $("cd_title").value.trim() || "倒计时";
+    tasks.push({ id: uuidHex(), type: "countdown", title: title, total: total, target: nowSec() + total });
+    saveTasks(); refreshList(true);
+    ensureAudio();
+  });
+
+  function syncDayRange() {
+    try {
+      var y = readInt("al_y"), mo = readInt("al_mo");
+      var maxD = daysInMonth(y, mo);
+      $("al_d").max = maxD;
+      if (parseInt($("al_d").value, 10) > maxD) $("al_d").value = maxD;
+    } catch (e) {}
+  }
+  ["al_y", "al_mo"].forEach(function (id) {
+    $(id).addEventListener("change", syncDayRange);
+    $(id).addEventListener("blur", syncDayRange);
+  });
+
+  $("addAl").addEventListener("click", function () {
+    var y, mo, d, h, mi, se;
+    try {
+      y = readInt("al_y"); mo = readInt("al_mo"); d = readInt("al_d");
+      h = readInt("al_h"); mi = readInt("al_mi"); se = readInt("al_se");
+    } catch (e) { showMsg("输入错误", "日期时间必须是整数。", "warn"); return; }
+
+    if (y < 1 || y > 9999 || mo < 1 || mo > 12 || d < 1 || d > daysInMonth(y, mo) ||
+        h < 0 || h > 23 || mi < 0 || mi > 59 || se < 0 || se > 59) {
+      showMsg("日期错误", "无效的日期：" + y + "年" + mo + "月" + d + "日", "warn");
+      return;
+    }
+    var target = new Date(y, mo - 1, d, h, mi, se, 0);
+    var ts = Math.floor(target.getTime() / 1000);
+    if (ts <= nowSec()) { showMsg("时间错误", "目标时间已经过去，请设置将来的时间。", "warn"); return; }
+    var title = $("al_title").value.trim() || "闹钟";
+    var targetStr = y + "-" + pad2(mo) + "-" + pad2(d) + " " + pad2(h) + ":" + pad2(mi) + ":" + pad2(se);
+    tasks.push({ id: uuidHex(), type: "alarm", title: title, target: ts, target_str: targetStr });
+    saveTasks(); refreshList(true);
+    ensureAudio();
+  });
+
+  // ---------- 删除 ----------
+  $("delBtn").addEventListener("click", function () {
+    if (!selectedId) { showMsg("提示", "请先在列表中选择要删除的任务。", "info"); return; }
+    tasks = tasks.filter(function (t) { return t.id !== selectedId; });
+    selectedId = null;
+    saveTasks(); refreshList(true);
+  });
+
+  // ---------- 到时提醒 ----------
+  var alertOpen = false;
+  function fire(task) {
+    playSoundLoop();
+    var kind = task.type === "countdown" ? "倒计时" : "闹钟";
+    $("alertMsg").textContent = "【" + kind + "】" + task.title + "\n时间到！";
+    centerBox($("alertDialog"));
+    $("alertOverlay").classList.add("show");
+    alertOpen = true;
+  }
+  function dismissAlert() {
+    stopSound();
+    $("alertOverlay").classList.remove("show");
+    alertOpen = false;
+  }
+  $("stopSound").addEventListener("click", dismissAlert);
+  $("alertClose").addEventListener("click", dismissAlert);
+
+  // ---------- 定时检查 ----------
+  function tick() {
+    var now = nowSec();
+    var fired = tasks.filter(function (t) { return t.target <= now; });
+    if (fired.length) {
+      var ids = {};
+      fired.forEach(function (t) { ids[t.id] = true; });
+      tasks = tasks.filter(function (t) { return !ids[t.id]; });
+      saveTasks();
+      if (ids[selectedId]) selectedId = null;
+      refreshList(true);
+      fired.forEach(fire);
+    } else {
+      refreshList(false);
+    }
+    setTimeout(tick, 200);
+  }
+
+  // ---------- 标签切换 ----------
+  Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (tab) {
+    tab.addEventListener("click", function () {
+      Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (t) { t.classList.remove("active"); });
+      Array.prototype.forEach.call(document.querySelectorAll(".tabpanel"), function (p) { p.classList.remove("active"); });
+      tab.classList.add("active");
+      $("panel-" + tab.getAttribute("data-tab")).classList.add("active");
+    });
+  });
+
+  // ---------- 开机自启动（网页环境无法写入系统注册表，仅保留状态与提示） ----------
+  var autoCb = $("autostart");
+  try { autoCb.checked = localStorage.getItem(AUTO_KEY) === "1"; } catch (e) {}
+  autoCb.addEventListener("change", function () {
+    if (autoCb.checked) {
+      autoCb.checked = false;
+      showMsg("提示", "网页版运行在浏览器中，无法写入系统开机启动项。\n此开关仅在桌面版（exe）中生效。", "info");
+    } else {
+      try { localStorage.setItem(AUTO_KEY, "0"); } catch (e) {}
+      showMsg("提示", "已关闭开机自启动状态。", "info");
+    }
+  });
+
+  // ---------- 关闭窗口 ----------
+  $("winClose").addEventListener("click", function () {
+    stopSound();
+    saveTasks();
+    document.body.innerHTML = '<div style="width:100%;height:100vh;display:flex;align-items:center;justify-content:center;font-family:Microsoft YaHei;color:#666;background:#d9d9d9">闹钟已关闭。刷新页面可重新打开。</div>';
+  });
+  $("mbOk").addEventListener("click", hideMsg);
+  $("mbClose").addEventListener("click", hideMsg);
+  $("msgOverlay").addEventListener("click", function (e) { if (e.target === this) hideMsg(); });
+
+  // ---------- 初始化 ----------
+  (function init() {
+    var now = new Date();
+    var y = now.getFullYear();
+    $("al_y").min = y; $("al_y").max = y + 10; $("al_y").value = y;
+    $("al_mo").value = now.getMonth() + 1;
+    $("al_d").value = now.getDate();
+    $("al_h").value = now.getHours();
+    $("al_mi").value = now.getMinutes();
+    syncDayRange();
+    refreshList(true);
+    setTimeout(tick, 200);
+    window.addEventListener("resize", function () { updateThumb(); });
+  })();
+})();
+</script>
+<style id="_backBtnStyle">#_backMenu{position:fixed;top:8px;right:8px;z-index:2147483647;background:rgba(30,30,30,.82);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:8px;padding:6px 14px;cursor:pointer;font-size:13px;font-family:system-ui,sans-serif;line-height:1.4;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);transition:background .2s;user-select:none}#_backMenu:hover{background:rgba(0,0,0,.95)}</style><button onclick='location.href="../index.html"' id="_backMenu">← 返回菜单</button></body>
+</html>
