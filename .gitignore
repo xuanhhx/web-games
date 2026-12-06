@@ -13,4 +13,5 @@ _*/
 # MiniBlink 内核发行包：已解压为 cpp-env-check/vendor/mb132_x64.dll
 *.7z
 # 打包好的可执行文件（构建产物，由 cpp-env-check/build_minigame.sh 生成）
-小游戏合集/
+# 注意：只排除 EXE，目录内的 MiniGameHost.cpp 源码仍需入库
+小游戏合集/*.exe
