@@ -41,10 +41,13 @@
 - **网页版**：双击 `game/index.html` 打开游戏合集主页，搜索框可按名称/分类筛选；
   点击卡片进入游戏，右上角「← 返回菜单」可返回主页（游戏内按 ESC 亦可）。
 - **桌面版（推荐）**：双击 `小游戏合集/小游戏合集.exe` 运行。
-  - 内置 **MiniBlink(Blink) 渲染内核**（`mb132_x64.dll`），**不依赖系统浏览器 / Edge / WebView2**，
-    也**不需要任何运行环境**（无 Python、无 Node、无 VC++ Redistributable）。
-  - 原生 Win32 窗口 + 原生菜单（返回游戏列表 / 重新加载 / 全屏 / 关于），Alt+Home 返回主页，F11 全屏。
-  - 内核与程序共两个文件，**总体积 68 MB**。
+  - 内置 **MiniBlink(Blink) 渲染内核**（`mb132_x64.dll`）与全部网页资源，**单文件约 68 MB**，
+    **不依赖系统浏览器 / Edge / WebView2**，也**不需要任何运行环境**（无 Python、无 Node、无 VC++ Redistributable）。
+    若程序目录旁另放 `mb132_x64.dll`，会优先复用它。
+  - 原生 Win32 窗口 + 原生菜单（返回游戏列表 / 导入网页文件 / 导入网页文件夹 / 重新加载 / 全屏 / 关于），
+    `Ctrl+Home` 返回主页，`Ctrl+O` 导入网页文件，`F11` 全屏。
+  - 支持导入本地 **HTML 文件**（含中文路径）或**网页文件夹**（自动运行 `index.html`，并复制同目录资源）；
+    也可直接把文件或文件夹拖入窗口。导入内容保存在 `%LOCALAPPDATA%\MiniGameSuite\imported`，不会修改内置游戏。
   - 支持 Windows 10 / Windows 11（x64），已嵌入 supportedOS 与 Per-Monitor V2 DPI 感知清单。
 
 ## 目录结构
@@ -61,8 +64,8 @@ game/
 │   ├── fa-subset.js    FA 图标子集（22 个，内联 SVG）
 │   └── confetti.min.js 彩带特效
 └── 小游戏合集/         桌面版（原生 C++ Win32 + 内嵌 MiniBlink 内核，68 MB）
-    ├── 小游戏合集.exe      主程序（2.3 MB，含全部网页资源）
-    └── mb132_x64.dll       MiniBlink 渲染内核（66 MB）
+    ├── 小游戏合集.exe      单文件主程序（约 68 MB，内嵌内核与全部网页资源）
+    └── mb132_x64.dll       MiniBlink 渲染内核副本（可选，存在时优先复用）
 ```
 
 ## 离线与体积优化

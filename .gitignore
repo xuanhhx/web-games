@@ -15,3 +15,7 @@ _*/
 # 打包好的可执行文件（构建产物，由 cpp-env-check/build_minigame.sh 生成）
 # 注意：只排除 EXE，目录内的 MiniGameHost.cpp 源码仍需入库
 小游戏合集/*.exe
+# MiniBlink 内核副本（可选复用，运行时自动生成/使用）
+小游戏合集/mb132_x64.dll
+# 内核运行时生成的临时数据
+小游戏合集/cookies.dat

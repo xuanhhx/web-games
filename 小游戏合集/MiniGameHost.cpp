@@ -5,6 +5,7 @@
  *   1. 完全独立运行：内置 MiniBlink(Blink) 渲染内核，不依赖系统浏览器 / Edge / WebView2
  *   2. 零外部运行环境：全部网页资源以 PE 资源嵌入本 EXE，启动时释放
  *   3. Win10 / Win11 原生运行：纯 Win32 API，无 VC++ Redistributable 依赖
+ *   4. 支持导入本地网页文件 / 网页文件夹并直接运行（菜单、Ctrl+O 或拖入窗口）
  *
  * 依赖：同目录下的 mb132_x64.dll（MiniBlink 内核，约 66MB）
  */
@@ -19,6 +20,8 @@
 #include <windows.h>
 #include <windowsx.h>
 #include <shlobj.h>
+#include <shellapi.h>
+#include <objbase.h>
 #include <commctrl.h>
 #include <string>
 #include <vector>
@@ -34,6 +37,7 @@ static const wchar_t *kAppTitle = L"小游戏合集";
 static std::wstring g_appDir;      // 网页释放目录
 static std::wstring g_dataDir;     // 用户数据目录
 static std::wstring g_startFile;   // 起始页面（相对 appDir）
+static std::wstring g_importDir;   // 导入网页的存放目录
 
 static mbWebView g_webView = 0;
 static bool g_patchReady = false;
@@ -92,12 +96,41 @@ static bool DirExists(const std::wstring &p)
     return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY);
 }
 
-static std::wstring ToFileUrl(const std::wstring &path)
+// 宽字符串转 UTF-8
+static std::string ToUtf8(const std::wstring &s)
+{
+    int n = WideCharToMultiByte(CP_UTF8, 0, s.c_str(), -1, nullptr, 0, nullptr, nullptr);
+    std::string out(n > 0 ? n : 0, 0);
+    if (n > 0) {
+        WideCharToMultiByte(CP_UTF8, 0, s.c_str(), -1, &out[0], n, nullptr, nullptr);
+        out.resize(n - 1);
+    }
+    return out;
+}
+
+// 生成可直接交给 mbLoadURL 的 file:// URL。
+// 中文路径、空格、# 等必须按 UTF-8 百分号编码，否则内核无法正确定位文件。
+static std::string ToFileUrl(const std::wstring &path)
 {
     std::wstring s = path;
     for (auto &c : s) if (c == L'\\') c = L'/';
-    if (s.size() < 2 || s[1] != L':') return L"file:///" + s;
-    return L"file:///" + s;
+
+    static const char *kHex = "0123456789ABCDEF";
+    std::string u8 = ToUtf8(s);
+    std::string url = "file:///";
+    for (unsigned char c : u8) {
+        bool safe = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                    (c >= '0' && c <= '9') ||
+                    c == '-' || c == '_' || c == '.' || c == '~' ||
+                    c == '/' || c == ':';
+        if (safe) url += (char)c;
+        else {
+            url += '%';
+            url += kHex[c >> 4];
+            url += kHex[c & 0x0F];
+        }
+    }
+    return url;
 }
 
 static bool MakeDirs(const std::wstring &path)
@@ -118,6 +151,226 @@ static bool MakeDirs(const std::wstring &path)
         i = j + 1;
     }
     return DirExists(path);
+}
+
+/* ==================== 导入本地网页 ==================== */
+
+static bool IsHtmlFile(const std::wstring &p)
+{
+    size_t dot = p.find_last_of(L'.');
+    if (dot == std::wstring::npos) return false;
+    std::wstring ext = p.substr(dot);
+    for (auto &c : ext) if (c >= L'A' && c <= L'Z') c += (L'a' - L'A');
+    return ext == L".html" || ext == L".htm" || ext == L".xhtml";
+}
+
+// 文件名清洗：去掉 Windows 非法字符与首尾空格/点
+static std::wstring SafeFileName(const std::wstring &name)
+{
+    std::wstring r;
+    for (wchar_t c : name) {
+        bool bad = c < 32 || c == L'<' || c == L'>' || c == L':' || c == L'"' ||
+                   c == L'/' || c == L'\\' || c == L'|' || c == L'?' || c == L'*';
+        r += bad ? L'_' : c;
+    }
+    while (!r.empty() && (r.front() == L'.' || r.front() == L' ')) r.erase(r.begin());
+    while (!r.empty() && (r.back() == L'.' || r.back() == L' ')) r.pop_back();
+    return r.empty() ? L"网页" : r;
+}
+
+static std::wstring UniqueFilePath(const std::wstring &dir, const std::wstring &name)
+{
+    std::wstring stem = name, ext;
+    size_t dot = name.find_last_of(L'.');
+    if (dot != std::wstring::npos && dot > 0) {
+        stem = name.substr(0, dot);
+        ext = name.substr(dot);
+    }
+    std::wstring p = JoinPath(dir, stem + ext);
+    for (int i = 2; FileExists(p); ++i)
+        p = JoinPath(dir, stem + L"_" + std::to_wstring(i) + ext);
+    return p;
+}
+
+static std::wstring UniqueDirPath(const std::wstring &parent, const std::wstring &name)
+{
+    std::wstring safe = SafeFileName(name);
+    std::wstring p = JoinPath(parent, safe);
+    for (int i = 2; DirExists(p) || FileExists(p); ++i)
+        p = JoinPath(parent, safe + L"_" + std::to_wstring(i));
+    return p;
+}
+
+static bool CopyTree(const std::wstring &src, const std::wstring &dst)
+{
+    if (!MakeDirs(dst)) return false;
+    std::wstring pattern = JoinPath(src, L"*");
+    WIN32_FIND_DATAW fd = {};
+    HANDLE h = FindFirstFileW(pattern.c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return false;   // 空目录视为导入失败
+    bool ok = true;
+    do {
+        // 跳过 . 与 ..
+        if (fd.cFileName[0] == L'.' &&
+            (fd.cFileName[1] == L'\0' ||
+             (fd.cFileName[1] == L'.' && fd.cFileName[2] == L'\0'))) continue;
+        // 跳过 junctions / 符号链接，避免递归逃逸
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;
+        std::wstring s = JoinPath(src, fd.cFileName);
+        std::wstring d = JoinPath(dst, fd.cFileName);
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            if (!CopyTree(s, d)) { ok = false; break; }
+        } else if (!CopyFileW(s.c_str(), d.c_str(), FALSE)) {
+            ok = false; break;
+        }
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    return ok;
+}
+
+// 在目录中挑选入口网页：常见首页名优先，否则取第一个 HTML 文件
+static std::wstring FindHtmlEntry(const std::wstring &dir)
+{
+    static const wchar_t *kNames[] = {
+        L"index.html", L"index.htm", L"default.html", L"default.htm", L"main.html"
+    };
+    for (const wchar_t *n : kNames) {
+        std::wstring p = JoinPath(dir, n);
+        if (FileExists(p)) return p;
+    }
+    static const wchar_t *kPatterns[] = { L"*.html", L"*.htm", L"*.xhtml" };
+    for (const wchar_t *pat : kPatterns) {
+        WIN32_FIND_DATAW fd = {};
+        HANDLE h = FindFirstFileW(JoinPath(dir, pat).c_str(), &fd);
+        if (h == INVALID_HANDLE_VALUE) continue;
+        std::wstring found;
+        do {
+            if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
+                found = JoinPath(dir, fd.cFileName);
+                break;
+            }
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+        if (!found.empty()) return found;
+    }
+    return L"";
+}
+
+static bool PickHtmlFile(std::wstring &out)
+{
+    wchar_t file[MAX_PATH * 4] = L"";
+    OPENFILENAMEW ofn = {};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = g_hwnd;
+    ofn.lpstrFilter =
+        L"网页文件 (*.html;*.htm;*.xhtml)\0*.html;*.htm;*.xhtml\0"
+        L"所有文件 (*.*)\0*.*\0\0";
+    ofn.lpstrFile = file;
+    ofn.nMaxFile = sizeof(file) / sizeof(file[0]);
+    ofn.lpstrTitle = L"选择要导入运行的网页文件";
+    ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    if (!GetOpenFileNameW(&ofn)) return false;
+    out = file;
+    return true;
+}
+
+static bool PickWebFolder(std::wstring &out)
+{
+    wchar_t display[MAX_PATH] = L"";
+    BROWSEINFOW bi = {};
+    bi.hwndOwner = g_hwnd;
+    bi.pszDisplayName = display;
+    bi.lpszTitle = L"选择网页文件夹（优先运行 index.html，含资源一起导入）";
+    bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+    PIDLIST_ABSOLUTE pidl = SHBrowseForFolderW(&bi);
+    if (!pidl) return false;
+    wchar_t path[MAX_PATH] = L"";
+    BOOL ok = SHGetPathFromIDListW(pidl, path);
+    CoTaskMemFree(pidl);
+    if (!ok) return false;
+    out = path;
+    return true;
+}
+
+// 加载 URL 并启动键盘补丁注入轮询
+static void LoadUrl(const std::string &url)
+{
+    if (!g_webView || url.empty()) return;
+    g_patchReady = false;
+    mbLoadURL(g_webView, (const utf8 *)url.c_str());
+    if (g_hwnd) SetTimer(g_hwnd, 95, 250, nullptr);
+}
+
+static void SetImportedTitle(const std::wstring &name)
+{
+    if (g_hwnd) SetWindowTextW(g_hwnd, (std::wstring(kTitle) + L" - " + name).c_str());
+}
+
+static void ImportHtmlFilePath(const std::wstring &src)
+{
+    if (!IsHtmlFile(src)) {
+        MessageBoxW(g_hwnd, L"仅支持 .html / .htm / .xhtml 网页文件。\n"
+                            L"若页面依赖同目录的图片或脚本，请使用“导入网页文件夹”。",
+                    kTitle, MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+    if (!MakeDirs(g_importDir)) {
+        MessageBoxW(g_hwnd, L"无法创建导入目录。", kTitle, MB_OK | MB_ICONERROR);
+        return;
+    }
+    size_t pos = src.find_last_of(L"\\/");
+    std::wstring name = (pos == std::wstring::npos) ? src : src.substr(pos + 1);
+    std::wstring dst = UniqueFilePath(g_importDir, SafeFileName(name));
+    if (!CopyFileW(src.c_str(), dst.c_str(), FALSE)) {
+        MessageBoxW(g_hwnd, L"导入网页文件失败，请检查源文件是否可读取。",
+                    kTitle, MB_OK | MB_ICONERROR);
+        return;
+    }
+    SetImportedTitle(name);
+    LoadUrl(ToFileUrl(dst));
+}
+
+static void ImportWebFolderPath(const std::wstring &src)
+{
+    if (!DirExists(src) || FindHtmlEntry(src).empty()) {
+        MessageBoxW(g_hwnd, L"该文件夹中没有找到 HTML 网页文件。", kTitle,
+                    MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+    if (!MakeDirs(g_importDir)) {
+        MessageBoxW(g_hwnd, L"无法创建导入目录。", kTitle, MB_OK | MB_ICONERROR);
+        return;
+    }
+    std::wstring trimmed = src;
+    while (!trimmed.empty() && (trimmed.back() == L'\\' || trimmed.back() == L'/'))
+        trimmed.pop_back();
+    size_t pos = trimmed.find_last_of(L"\\/");
+    std::wstring name = (pos == std::wstring::npos) ? trimmed : trimmed.substr(pos + 1);
+    std::wstring dstDir = UniqueDirPath(g_importDir, name);
+    if (!CopyTree(src, dstDir)) {
+        MessageBoxW(g_hwnd, L"导入网页文件夹失败，请检查文件是否可读取。",
+                    kTitle, MB_OK | MB_ICONERROR);
+        return;
+    }
+    std::wstring entry = FindHtmlEntry(dstDir);
+    if (entry.empty()) {
+        MessageBoxW(g_hwnd, L"复制完成后未找到入口网页。", kTitle, MB_OK | MB_ICONERROR);
+        return;
+    }
+    SetImportedTitle(name);
+    LoadUrl(ToFileUrl(entry));
+}
+
+static void ImportHtmlFile()
+{
+    std::wstring src;
+    if (PickHtmlFile(src)) ImportHtmlFilePath(src);
+}
+
+static void ImportWebFolder()
+{
+    std::wstring src;
+    if (PickWebFolder(src)) ImportWebFolderPath(src);
 }
 
 /* ==================== 内嵌网页资源释放 ==================== */
@@ -287,18 +540,8 @@ static void NavigateTo(const std::wstring &relPath)
 {
     if (!g_webView) return;
     std::wstring full = JoinPath(g_appDir, relPath);
-    std::wstring url = ToFileUrl(full);
-    // 转 UTF-8
-    int n = WideCharToMultiByte(CP_UTF8, 0, url.c_str(), -1, nullptr, 0, nullptr, nullptr);
-    std::string u8(n > 0 ? n : 0, 0);
-    if (n > 0) {
-        WideCharToMultiByte(CP_UTF8, 0, url.c_str(), -1, &u8[0], n, nullptr, nullptr);
-        u8.resize(n - 1);
-    }
-    g_patchReady = false;
-    mbLoadURL(g_webView, (const utf8 *)u8.c_str());
-    // 启动补丁注入轮询（内核的注入时机不稳定，轮询直到成功）
-    if (g_hwnd) SetTimer(g_hwnd, 95, 250, nullptr);
+    LoadUrl(ToFileUrl(full));
+    if (relPath == g_startFile && g_hwnd) SetWindowTextW(g_hwnd, kTitle);
 }
 
 static void BuildMenuFor(HWND hwnd)
@@ -306,6 +549,9 @@ static void BuildMenuFor(HWND hwnd)
     HMENU menu = CreateMenu();
     HMENU mMenu = CreatePopupMenu();
     AppendMenuW(mMenu, MF_STRING, 1001, L"返回游戏列表\tCtrl+Home");
+    AppendMenuW(mMenu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(mMenu, MF_STRING, 1005, L"导入网页文件…\tCtrl+O");
+    AppendMenuW(mMenu, MF_STRING, 1006, L"导入网页文件夹…");
     AppendMenuW(mMenu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(mMenu, MF_STRING, 1002, L"重新加载\tCtrl+R");
     AppendMenuW(mMenu, MF_STRING, 1003, L"全屏切换\tF11");
@@ -355,6 +601,9 @@ static void ShowAbout()
         L"完全离线运行，无需联网\n\n"
         L"双击游戏卡片即可开始游戏\n"
         L"按 Ctrl+Home 返回游戏列表\n\n"
+        L"导入网页：菜单 → 导入网页文件 / 导入网页文件夹，\n"
+        L"也可把 HTML 文件或网页文件夹直接拖入窗口。\n"
+        L"导入内容保存在 %LOCALAPPDATA%\\MiniGameSuite\\imported\n\n"
         L"原生 C++ Win32 外壳 + 内嵌 MiniBlink 渲染内核\n"
         L"不依赖系统浏览器，Win10 / Win11 原生运行",
         L"关于", MB_OK | MB_ICONINFORMATION);
@@ -362,7 +611,7 @@ static void ShowAbout()
 
 // 低级键盘钩子：
 //   1) 把按键转发给内置内核，使网页能收到 keydown/keyup
-//   2) 拦截 F11（全屏切换）与 Alt+Home（返回游戏列表）
+//   2) 拦截 F11（全屏）、Ctrl+Home（返回列表）与 Ctrl+O（导入网页）
 static LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam)
 {
     if (nCode == HC_ACTION && (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN ||
@@ -371,13 +620,16 @@ static LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lP
 
         if (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN) {
             if (k->vkCode == VK_F11) { ToggleFullScreen(); return 1; }
-            if (k->vkCode == VK_HOME) {
+            bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+            if (ctrl && k->vkCode == 'O') {
+                // 钩子可能运行在非 UI 线程，投递消息回主线程弹出文件对话框
+                if (g_hwnd) PostMessageW(g_hwnd, WM_APP + 23, 0, 0);
+                return 1;
+            }
+            if (ctrl && k->vkCode == VK_HOME) {
                 // Ctrl+Home 返回游戏列表；Alt+Home 是 Windows 系统快捷键（移动窗口）故不占用
-                if (GetKeyState(VK_CONTROL) & 0x8000) {
-                    // 钩子可能运行在非 UI 线程，投递消息回主线程执行导航
-                    if (g_hwnd) PostMessageW(g_hwnd, WM_APP + 22, 0, 0);
-                    return 1;
-                }
+                if (g_hwnd) PostMessageW(g_hwnd, WM_APP + 22, 0, 0);
+                return 1;
             }
         }
 
@@ -433,12 +685,31 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         mbOnTitleChanged(g_webView, OnTitleChanged, nullptr);
         mbOnDocumentReady(g_webView, OnDocumentReady, nullptr);
         ApplyAppIcon(hwnd, GetModuleHandleW(nullptr));
+        DragAcceptFiles(hwnd, TRUE);   // 支持拖入 HTML 文件或网页文件夹
         return 0;
     }
     case WM_APP + 22:
         // 返回游戏列表
         NavigateTo(g_startFile);
         return 0;
+    case WM_APP + 23:
+        ImportHtmlFile();
+        return 0;
+    case WM_DROPFILES: {
+        HDROP drop = (HDROP)wp;
+        UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
+        for (UINT i = 0; i < count && i < 1; ++i) {
+            UINT chars = DragQueryFileW(drop, i, nullptr, 0);
+            std::wstring path(chars + 1, L'\0');
+            DragQueryFileW(drop, i, &path[0], chars + 1);
+            path.resize(chars);
+            if (DirExists(path)) ImportWebFolderPath(path);
+            else ImportHtmlFilePath(path);
+            break;
+        }
+        DragFinish(drop);
+        return 0;
+    }
     case WM_SIZE: {
         if (g_webView) {
             RECT rc;
@@ -465,6 +736,8 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         break;    case WM_COMMAND: {
         int id = LOWORD(wp);
         if (id == 1001) { NavigateTo(g_startFile); return 0; }
+        if (id == 1005) { ImportHtmlFile(); return 0; }
+        if (id == 1006) { ImportWebFolder(); return 0; }
         if (id == 1002) { if (g_webView) mbReload(g_webView); return 0; }
         if (id == 1003) { ToggleFullScreen(); return 0; }
         if (id == 1004) { DestroyWindow(hwnd); return 0; }
@@ -486,14 +759,19 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 
 int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow)
 {
+    // 文件夹选择对话框（SHBrowseForFolder）需要 OLE/COM
+    HRESULT oleResult = OleInitialize(nullptr);
+
     // 用户数据目录：%LOCALAPPDATA%\MiniGameSuite
     wchar_t localAppData[MAX_PATH] = {0};
     SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, localAppData);
     g_dataDir = JoinPath(localAppData, L"MiniGameSuite");
     g_appDir = JoinPath(g_dataDir, L"app");
+    g_importDir = JoinPath(g_dataDir, L"imported");
     g_startFile = L"index.html";
 
     CreateDirectoryW(g_dataDir.c_str(), nullptr);
+    CreateDirectoryW(g_importDir.c_str(), nullptr);
 
     // 初始化内置内核（单文件发行版会从内嵌资源释放内核 DLL）
     InitMiniBlink(hInst);
@@ -540,6 +818,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow)
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
+    if (SUCCEEDED(oleResult)) OleUninitialize();
     return 0;
 }/* ==================== MiniBlink 初始化 ==================== */
 
