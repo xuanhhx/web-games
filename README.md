@@ -11,6 +11,7 @@
 | 工具 | 最新版 | 下载 | 发布页 |
 |---|---|---|---|
 | 小游戏合集 v1.0.0 | v1.0.0 | [minigame_suite_v1.0.0.exe](https://github.com/xuanhhx/web-games/releases/download/v1.0.0/minigame_suite_v1.0.0.exe) | [releases](https://github.com/xuanhhx/web-games/releases) |
+| 网页小游戏合集（离线网页版） | html-v1.0.0 | [minigame_html_v1.0.0.zip](https://github.com/xuanhhx/web-games/releases/download/html-v1.0.0/minigame_html_v1.0.0.zip) | [releases](https://github.com/xuanhhx/web-games/releases) |
 
 > 全仓库、全语言的最新版汇总见 [weo 仓库 README](https://github.com/xuanhhx/weo#最新版下载按编程语言分类)。
 
