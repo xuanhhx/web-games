@@ -2,6 +2,18 @@
 
 一组可直接用浏览器打开的单文件 HTML 小游戏与实用工具，另附一个可执行的「小游戏合集.exe」。
 
+## 最新版下载（按编程语言分类）
+
+下表为本仓库各产品的最新版下载直链。每个发布页都保留了历史版本，点击「发布页」可下载旧版。
+
+### C++（内嵌 MiniBlink 内核）
+
+| 工具 | 最新版 | 下载 | 发布页 |
+|---|---|---|---|
+| 小游戏合集 v1.0.0 | v1.0.0 | [minigame_suite_v1.0.0.exe](https://github.com/xuanhhx/web-games/releases/download/v1.0.0/minigame_suite_v1.0.0.exe) | [releases](https://github.com/xuanhhx/web-games/releases) |
+
+> 全仓库、全语言的最新版汇总见 [weo 仓库 README](https://github.com/xuanhhx/weo#最新版下载按编程语言分类)。
+
 ## 游戏列表（29 项）
 
 | 文件 | 名称 | 分类 |
